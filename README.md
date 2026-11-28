@@ -10,7 +10,8 @@ Tools and scripts for organizing a local music collection, auditing audio qualit
 Music_HiRes/
 ├── organise_files.py            # Organizes multi-track folders into Artist/Album/Title.<ext>
 ├── music_csv.py                 # Scans a music folder and exports metadata & audio quality to CSV
-├── hybrid_downloader.py         # Downloads FLACs via Telegram bot with an MP3 web-scraping fallback
+├── clean_metadata.py            # Cleans noisy tags & fixes Artist/Album via iTunes Search API
+├── hybrid_downloader.py         # Downloads FLACs via Telegram Deezload with MP3 fallback
 ├── Requirements.txt             # Python dependencies
 ├── HiRes_Music_Library_Plans.md # Initial architecture notes and Internet Archive reference plans
 ├── songs_list.csv               # Input list of Primary & Fallback links for hybrid_downloader.py
@@ -72,40 +73,58 @@ Moves audio files (`.mp3`, `.flac`, `.m4a`, `.wav`, `.ogg`) into a clean `Artist
 
 ### 2. Audit Library Metadata & Quality (`music_csv.py`)
 
-Recursively scans a directory of audio files and writes a deduplicated CSV containing `Artist`, `Song`, `Album`, `Format`, `Bitrate`, and `Sample Rate`.
+Recursively scans one or more folders (including all subfolders) of audio files and writes a deduplicated CSV containing `Artist`, `Song`, `Album`, `Format`, `Bitrate`, and `Sample Rate`. When the same song appears in multiple folders, it automatically keeps the highest-quality version (lossless `FLAC`/`WAV` over lossy, then higher sample rate/bitrate).
 
-- **Configure:** Edit the input directory and output CSV filename at the bottom of `music_csv.py`:
-  ```python
-  extract_metadata(r'D:\Music\Organised_music', 'extracted_songs.csv')
-  ```
-- **Run:**
+- **Scan `Songs/` (including all subfolders) and merge into `extracted_songs.csv`:**
   ```powershell
-  python music_csv.py
+  python music_csv.py --dirs Songs --merge
+  ```
+- **Scan multiple folders from scratch:**
+  ```powershell
+  python music_csv.py --dirs Songs "D:\Music\Organised_music" --output extracted_songs.csv
   ```
 
-### 3. Upgrade Non-Hi-Res Tracks via Telegram Deezload (`hybrid_downloader.py`)
+### 3. Clean & Enrich Metadata (`clean_metadata.py`)
 
-Reads [extracted_songs.csv](extracted_songs.csv), **skips** any track already in a lossless/Hi-Res format (`FLAC`, `WAV`, `ALAC`, `AIFF`, `DSD`, `DSF`, `DFF`) or already present as a lossless file in the download directory, and downloads the remaining tracks from Telegram.
+Cleans noisy tags (`www.*`, `[SouthMp3.Org]`, track number prefixes) and looks up canonical `Artist`, `Song`, and `Album` metadata via the iTunes Search API for non-Hi-Res rows in `extracted_songs.csv`.
+
+- **Preview changes (`--dry-run`):**
+  ```powershell
+  python clean_metadata.py --dry-run --limit 10
+  ```
+- **Clean and update `extracted_songs.csv` (saves `extracted_songs.csv.bak` first):**
+  ```powershell
+  python clean_metadata.py
+  ```
+
+### 4. Upgrade Non-Hi-Res Tracks via Telegram Deezload (`hybrid_downloader.py`)
+
+Reads [extracted_songs.csv](extracted_songs.csv), **skips** any track already in a lossless/Hi-Res format (`FLAC`, `WAV`, `ALAC`, `AIFF`, `DSD`, `DSF`, `DFF`), skips tracks already present in `--download-dir`, and skips tracks listed in `not_found_songs.csv`.
 
 - **Modes:**
-  - `channel` *(default)*: Searches a Telegram channel/group (default `@deezload`) for posted audio files matching `Artist` and `Song`, prioritizing `.flac` / `.wav`.
-  - `bot`: Sends `Artist - Song` queries to a Telegram bot (e.g., `@deezload2bot`) and downloads the audio reply.
+  - `bot` *(default)*: Searches via `@DeezLoadApp` inline `.trk` queries, sends the best match to `@deezload2bot`, and downloads the audio reply with a live progress bar.
+  - `channel`: Searches a Telegram channel/group for posted audio files matching `Artist` and `Song`, prioritizing `.flac` / `.wav`.
   - `legacy`: Runs the original `songs_list.csv` (`@deezload2bot` + NaaSongs scraping fallback) workflow.
-- **Configure:** Set `TELEGRAM_API_ID` and `TELEGRAM_API_HASH` as environment variables, or update `API_ID`, `API_HASH`, `DEFAULT_TARGET`, and `DEFAULT_DOWNLOAD_DIR` at the top of `hybrid_downloader.py`.
+- **Configure:** Create a `.env` file in the project root (ignored by Git):
+  ```env
+  TELEGRAM_API_ID=your_api_id
+  TELEGRAM_API_HASH=your_api_hash
+  ```
+  *(In `@deezload2bot` on Telegram, set `/settings` quality to **FLAC** so lossless files are sent.)*
 - **Preview before downloading (`--dry-run`):**
   ```powershell
-  python hybrid_downloader.py --dry-run
+  python hybrid_downloader.py --dry-run --download-dir Songs
   ```
-- **Run against a Telegram channel (default `@deezload`):**
+- **Download a batch (e.g., 50 tracks):**
   ```powershell
-  python hybrid_downloader.py --csv extracted_songs.csv --target @deezload --download-dir Songs
+  python hybrid_downloader.py --download-dir Songs --limit 50
   ```
-- **Run against a Telegram bot (e.g., `@deezload2bot`):**
-  ```powershell
-  python hybrid_downloader.py --mode bot --target @deezload2bot --download-dir Songs
-  ```
-- **Optional flags:** `--limit 20` to test with a batch of 20 tracks. Any tracks not found are saved to `not_found_songs.csv`, and activity is logged to `download_log.txt`.
-  On the first live run, Telethon will prompt you to log in with your phone number and verification code, creating a local `music_session.session` file.
+  *(Note: In PowerShell, quote usernames starting with `@`, e.g. `--target "@deezload2bot"`.)*
+- **Optional flags:**
+  - `--retry-not-found`: Re-attempt tracks previously saved in `not_found_songs.csv`.
+  - `--inline-bot "@DeezLoadApp"`: Override the inline search bot.
+  - Activity is logged to `download_log.txt`, and missed tracks are merged into `not_found_songs.csv`.
+  - On the first live run, Telethon will prompt you for your phone number and Telegram login code, creating a local `music_session.session` file.
 
 ---
 
@@ -113,7 +132,6 @@ Reads [extracted_songs.csv](extracted_songs.csv), **skips** any track already in
 
 See [HiRes_Music_Library_Plans.md](HiRes_Music_Library_Plans.md) for the initial Internet Archive FLAC lookup design. Potential next steps for this project include:
 
-- CLI arguments (`argparse`) and `.env` support instead of hardcoded paths and API credentials
-- Aligning `songs_list.csv` and `hybrid_downloader.py` column handling (album vs. single-song downloads)
-- Automated Internet Archive / `yt-dlp` download integrations
-- Re-checking low-bitrate MP3s from `extracted_songs.csv` for FLAC upgrades
+- CLI arguments (`argparse`) for `organise_files.py`
+- Aligning `songs_list.csv` and `hybrid_downloader.py` legacy mode column handling
+- Automated Internet Archive / `yt-dlp` fallback for tracks in `not_found_songs.csv`

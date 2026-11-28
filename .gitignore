@@ -17,6 +17,7 @@ Songs/
 # Telethon session files & logs
 *.session
 *.session-journal
+*.bak
 download_log.txt
 not_found_songs.csv
 

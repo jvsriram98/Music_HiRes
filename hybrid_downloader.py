@@ -8,13 +8,28 @@ from pathlib import Path
 
 import requests
 from bs4 import BeautifulSoup
-from telethon.sync import TelegramClient
+from telethon import TelegramClient
 from telethon.tl.types import DocumentAttributeAudio, DocumentAttributeFilename
 
 # --- CONFIGURATION ---
-API_ID = int(os.environ.get('TELEGRAM_API_ID', 12345678))          # Replace with your Telegram API ID
-API_HASH = os.environ.get('TELEGRAM_API_HASH', 'your_api_hash')    # Replace with your Telegram API Hash
-DEFAULT_TARGET = '@deezload'                                       # Telegram channel or bot (e.g. @deezload or @deezload2bot)
+def load_dotenv(env_path='.env'):
+    """Load key=value pairs from a local .env file into os.environ if present."""
+    path = Path(env_path)
+    if not path.exists():
+        return
+    for raw_line in path.read_text(encoding='utf-8').splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+load_dotenv()
+API_ID = int(os.environ.get('TELEGRAM_API_ID') or 12345678)        # Set in .env or env var
+API_HASH = os.environ.get('TELEGRAM_API_HASH') or 'your_api_hash'  # Set in .env or env var
+DEFAULT_TARGET = '@deezload2bot'                                    # Telegram channel or bot (e.g. @deezload2bot)
+DEFAULT_INLINE_BOT = '@DeezLoadApp'                                # Inline search bot used by DeezLoad
 DEFAULT_DOWNLOAD_DIR = r'D:\Music\Download_music'
 DEFAULT_CSV_FILE = 'extracted_songs.csv'
 
@@ -36,13 +51,15 @@ def clean_filename(text):
 
 
 def clean_search_term(text):
-    """Strip common website tags and noisy suffixes from MP3 tags before searching."""
+    """Strip common website tags, track numbers, and noisy suffixes before searching."""
     if not text:
         return ''
     cleaned = str(text)
     cleaned = re.sub(r'https?://\S+|www\.\S+', '', cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r'\[[^\]]*(mp3|southmp3|sensongs|songslover|farskids)[^\]]*\]', '', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'\[[^\]]*\]', '', cleaned)
+    cleaned = re.sub(r'\((?:feat\.?|ft\.?|original mix|remix|radio edit|explicit|clean)[^)]*\)', '', cleaned, flags=re.IGNORECASE)
     cleaned = re.sub(r'\b\S+\.(com|pk|org|net|in|co)\b', '', cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r'^\d{1,3}\s*[-._]\s*', '', cleaned)
     cleaned = re.sub(r'\s+', ' ', cleaned)
     return cleaned.strip(' -_')
 
@@ -96,6 +113,26 @@ def get_document_info(msg):
     return filename or f'{performer or "Unknown"} - {title or msg.id}', title, performer
 
 
+def infer_audio_extension(msg, filename):
+    """Determine the real audio file extension from filename or MIME type."""
+    if filename:
+        suffix = Path(filename).suffix.lower()
+        if suffix in {'.flac', '.wav', '.mp3', '.m4a', '.ogg', '.alac', '.aiff', '.dsf', '.dff'}:
+            return suffix
+    mime = (msg.document.mime_type or '').lower() if msg and msg.document else ''
+    if 'flac' in mime:
+        return '.flac'
+    if 'wav' in mime:
+        return '.wav'
+    if 'mpeg' in mime or 'mp3' in mime:
+        return '.mp3'
+    if 'mp4' in mime or 'm4a' in mime or 'aac' in mime:
+        return '.m4a'
+    if 'ogg' in mime:
+        return '.ogg'
+    return '.flac'
+
+
 def score_candidate(msg, artist, song):
     """Score a Telegram audio message; higher is a better lossless match."""
     filename, title, performer = get_document_info(msg)
@@ -121,6 +158,26 @@ def score_candidate(msg, artist, song):
     return score
 
 
+def format_progress_bar(current, total, width=24):
+    """Render an ML-epoch-style progress bar for terminal output."""
+    if total and total > 0:
+        ratio = min(current / total, 1.0)
+        filled = int(width * ratio)
+        bar = '#' * filled + '-' * (width - filled)
+        cur_mb = current / (1024 * 1024)
+        tot_mb = total / (1024 * 1024)
+        return f'[{bar}] {ratio * 100:5.1f}% ({cur_mb:.1f}/{tot_mb:.1f} MB)'
+    cur_mb = current / (1024 * 1024)
+    return f'[{"#" * 4 + "-" * (width - 4)}] {cur_mb:.1f} MB'
+
+
+def make_progress_callback(prefix='  Downloading'):
+    def _callback(current, total):
+        bar = format_progress_bar(current, total)
+        print(f'\r{prefix} {bar}', end='', flush=True)
+    return _callback
+
+
 async def search_channel_and_download(client, entity, artist, song, download_dir):
     """Search a Telegram channel/group for a matching lossless audio post and download it."""
     clean_artist = clean_search_term(artist)
@@ -131,6 +188,7 @@ async def search_channel_and_download(client, entity, artist, song, download_dir
     best_score = -1
 
     for query in queries:
+        print(f'[CHANNEL] Searching "{query}"...', flush=True)
         async for msg in client.iter_messages(entity, search=query, limit=25):
             score = score_candidate(msg, clean_artist, clean_song)
             if score > best_score:
@@ -150,40 +208,115 @@ async def search_channel_and_download(client, entity, artist, song, download_dir
     if dest_path.exists():
         return 'ALREADY_EXISTS', dest_path
 
-    print(f'[CHANNEL] Match found: {filename} -> downloading as {target_name}')
-    await best_msg.download_media(file=str(dest_path))
+    print(f'[CHANNEL] Match found: {filename} -> {target_name}', flush=True)
+    await best_msg.download_media(file=str(dest_path), progress_callback=make_progress_callback('  [CHANNEL]'))
+    print()
     return 'DOWNLOADED', dest_path
 
 
-async def request_bot_and_download(client, entity, artist, song, download_dir, timeout_seconds=20):
-    """Send a search query to a Telegram bot (e.g. @deezload2bot) and download the audio reply."""
+def pick_inline_result(results, artist, song):
+    """Pick the best matching inline query result for artist + song."""
+    if not results:
+        return None
+    norm_song = normalize_for_match(song)
+    norm_artist = normalize_for_match(artist)
+
+    best_res = None
+    best_score = -1
+    for res in results:
+        haystack = normalize_for_match(f'{res.title or ""} {res.description or ""}')
+        score = 0
+        if norm_song and norm_song in haystack:
+            score += 50
+        if norm_artist and norm_artist in haystack:
+            score += 30
+        if score > best_score:
+            best_score = score
+            best_res = res
+
+    return best_res if best_score > 0 else results[0]
+
+
+async def request_bot_and_download(
+    client,
+    entity,
+    artist,
+    song,
+    download_dir,
+    inline_bot=DEFAULT_INLINE_BOT,
+    timeout_seconds=25,
+):
+    """Search via @DeezLoadApp inline query (.trk), send to @deezload2bot, and download the audio reply."""
     clean_artist = clean_search_term(artist)
     clean_song = clean_search_term(song)
-    query = f'{clean_artist} - {clean_song}'.strip(' -')
+    if clean_artist.isdigit():
+        clean_artist = ''
 
-    print(f'[BOT] Requesting: {query}')
-    sent = await client.send_message(entity, query)
+    queries = list(dict.fromkeys(q for q in [f'{clean_song} {clean_artist}'.strip(), clean_song] if q))
+    chosen = None
+    for q in queries:
+        inline_text = f'.trk {q}'
+        print(f'[BOT] Inline search {inline_bot}: "{inline_text}"', flush=True)
+        try:
+            results = await client.inline_query(inline_bot, inline_text)
+        except Exception as e:
+            print(f'[BOT] Inline query failed ({e}), falling back to direct message...', flush=True)
+            results = None
+        if results:
+            chosen = pick_inline_result(results, clean_artist, clean_song)
+            if chosen:
+                print(f'[BOT] Selected: {chosen.title} ({chosen.description or ""})', flush=True)
+                break
 
-    for _ in range(timeout_seconds):
-        await asyncio.sleep(1)
-        messages = await client.get_messages(entity, min_id=sent.id, limit=10)
+    if chosen:
+        sent = await chosen.click(entity)
+    else:
+        fallback_query = f'{clean_artist} - {clean_song}'.strip(' -')
+        print(f'[BOT] No inline results; sending text: {fallback_query}', flush=True)
+        sent = await client.send_message(entity, fallback_query)
+
+    clicked_quality = False
+    for sec in range(timeout_seconds):
+        print(f'\r  [BOT] Waiting for audio... {sec + 1}/{timeout_seconds}s', end='', flush=True)
+
+        # Check both the sent message itself (DeezLoadApp edits it in-place with audio) and newer replies
+        refreshed_sent = await client.get_messages(entity, ids=sent.id)
+        replies = await client.get_messages(entity, min_id=sent.id, limit=10)
+        candidates = ([refreshed_sent] if refreshed_sent else []) + list(replies)
+
         best_msg = None
         best_score = -1
-        for msg in messages:
+        for msg in candidates:
             score = score_candidate(msg, clean_artist, clean_song)
             if score > best_score:
                 best_score = score
                 best_msg = msg
 
+            # If the bot presents a quality button (e.g. FLAC), click it once
+            if not clicked_quality and msg and msg.buttons:
+                for row in msg.buttons:
+                    for btn in row:
+                        if 'flac' in (btn.text or '').lower():
+                            await btn.click()
+                            clicked_quality = True
+                            break
+                    if clicked_quality:
+                        break
+
         if best_msg and best_score >= 0:
+            print()
             filename, _, _ = get_document_info(best_msg)
-            ext = Path(filename).suffix.lower() if filename else '.flac'
+            ext = infer_audio_extension(best_msg, filename)
             target_name = f'{clean_filename(clean_artist)} - {clean_filename(clean_song)}{ext}' if clean_artist else f'{clean_filename(clean_song)}{ext}'
             dest_path = Path(download_dir) / target_name
-            print(f'[BOT] Audio received: {filename} -> downloading as {target_name}')
-            await best_msg.download_media(file=str(dest_path))
+            print(f'[BOT] Audio received: {filename} -> {target_name}', flush=True)
+            await best_msg.download_media(file=str(dest_path), progress_callback=make_progress_callback('  [BOT]'))
+            print()
             return 'DOWNLOADED', dest_path
 
+        await asyncio.sleep(1)
+
+    print()
     return 'NOT_FOUND', None
 
 
@@ -227,11 +360,47 @@ def scrape_naasongs(fallback_url, target_song, download_dir):
         return False
 
 
-def load_upgrade_candidates(csv_path, download_dir):
-    """Read extracted_songs.csv and partition into skipped (already Hi-Res/exists) and pending."""
+def load_not_found_rows(not_found_path):
+    """Load existing rows from not_found_songs.csv keyed by normalized (Artist, Song)."""
+    existing = {}
+    path = Path(not_found_path)
+    if not path.exists():
+        return existing
+    with open(path, 'r', encoding='utf-8') as f:
+        for row in csv.DictReader(f):
+            artist = (row.get('Artist') or '').strip()
+            song = (row.get('Song') or '').strip()
+            key = (normalize_for_match(artist), normalize_for_match(song))
+            if key[1]:
+                existing[key] = {
+                    'Artist': artist,
+                    'Song': song,
+                    'Album': (row.get('Album') or '').strip(),
+                    'Format': (row.get('Format') or '').strip(),
+                }
+    return existing
+
+
+def save_not_found_rows(not_found_path, existing_rows, new_rows):
+    """Merge and save not-found tracks without overwriting prior entries."""
+    merged = dict(existing_rows)
+    for row in new_rows:
+        key = (normalize_for_match(row.get('Artist', '')), normalize_for_match(row.get('Song', '')))
+        if key[1]:
+            merged[key] = row
+    with open(not_found_path, 'w', newline='', encoding='utf-8') as f:
+        writer = csv.DictWriter(f, fieldnames=['Artist', 'Song', 'Album', 'Format'])
+        writer.writeheader()
+        writer.writerows(merged.values())
+
+
+def load_upgrade_candidates(csv_path, download_dir, not_found_keys=None):
+    """Read extracted_songs.csv and partition into skipped (already Hi-Res/exists/not-found) and pending."""
     pending = []
     skipped_hires = 0
     skipped_existing = 0
+    skipped_not_found = 0
+    not_found_keys = not_found_keys or set()
 
     with open(csv_path, 'r', encoding='utf-8') as f:
         reader = csv.DictReader(f)
@@ -248,18 +417,27 @@ def load_upgrade_candidates(csv_path, download_dir):
                 skipped_hires += 1
                 continue
 
+            if (normalize_for_match(artist), normalize_for_match(song)) in not_found_keys:
+                skipped_not_found += 1
+                continue
+
             if find_existing_lossless(download_dir, artist, song):
                 skipped_existing += 1
                 continue
 
             pending.append({'Artist': artist, 'Song': song, 'Album': album, 'Format': fmt})
 
-    return pending, skipped_hires, skipped_existing
+    return pending, skipped_hires, skipped_existing, skipped_not_found
 
 
 async def run_deezload_upgrade(args):
     os.makedirs(args.download_dir, exist_ok=True)
-    pending, skipped_hires, skipped_existing = load_upgrade_candidates(args.csv, args.download_dir)
+    existing_not_found = load_not_found_rows(args.not_found_file)
+    skip_keys = set() if args.retry_not_found else set(existing_not_found.keys())
+
+    pending, skipped_hires, skipped_existing, skipped_not_found = load_upgrade_candidates(
+        args.csv, args.download_dir, not_found_keys=skip_keys
+    )
 
     if args.limit and args.limit > 0:
         pending = pending[:args.limit]
@@ -267,6 +445,7 @@ async def run_deezload_upgrade(args):
     print(f'CSV loaded: {args.csv}')
     print(f'Already Hi-Res (skipped): {skipped_hires}')
     print(f'Already downloaded locally (skipped): {skipped_existing}')
+    print(f'In {args.not_found_file} (skipped): {skipped_not_found}')
     print(f'Tracks queued for download: {len(pending)}')
 
     if args.dry_run:
@@ -285,26 +464,31 @@ async def run_deezload_upgrade(args):
             'or update API_ID / API_HASH in hybrid_downloader.py before running.'
         )
 
-    client = TelegramClient('music_session', API_ID, API_HASH)
+    print('Connecting to Telegram...', flush=True)
+    client = TelegramClient('music_session', API_ID, API_HASH, connection_retries=3, timeout=15)
     downloaded = 0
     not_found = []
     errors = 0
 
     async with client:
-        print(f'Telegram connected! Resolving target: {args.target} (mode: {args.mode})')
+        print(f'Telegram connected! Resolving target: {args.target} (mode: {args.mode})', flush=True)
         entity = await client.get_entity(args.target)
 
+        total = len(pending)
         for idx, track in enumerate(pending, 1):
             artist = track['Artist']
             song = track['Song']
-            print('\n' + '=' * 50)
-            print(f"[{idx}/{len(pending)}] {artist} - {song} (current: {track['Format'] or 'Unknown'})")
+            overall_pct = (idx - 1) / total * 100
+            print('\n' + '=' * 60)
+            print(f"Track {idx}/{total} ({overall_pct:4.1f}%) | {artist} - {song} (current: {track['Format'] or 'Unknown'})", flush=True)
 
             try:
                 if args.mode == 'channel':
                     status, path = await search_channel_and_download(client, entity, artist, song, args.download_dir)
                 else:
-                    status, path = await request_bot_and_download(client, entity, artist, song, args.download_dir)
+                    status, path = await request_bot_and_download(
+                        client, entity, artist, song, args.download_dir, inline_bot=args.inline_bot
+                    )
 
                 if status == 'DOWNLOADED':
                     downloaded += 1
@@ -323,15 +507,12 @@ async def run_deezload_upgrade(args):
             await asyncio.sleep(1.5)
 
     if not_found:
-        with open('not_found_songs.csv', 'w', newline='', encoding='utf-8') as f:
-            writer = csv.DictWriter(f, fieldnames=['Artist', 'Song', 'Album', 'Format'])
-            writer.writeheader()
-            writer.writerows(not_found)
+        save_not_found_rows(args.not_found_file, existing_not_found, not_found)
 
     print('\n' + '=' * 50)
     print('Upgrade run complete!')
     print(f'  Downloaded: {downloaded}')
-    print(f'  Not found:  {len(not_found)}' + (' (saved to not_found_songs.csv)' if not_found else ''))
+    print(f'  Not found:  {len(not_found)}' + (f' (saved to {args.not_found_file})' if not_found else ''))
     print(f'  Errors:     {errors}')
 
 
@@ -344,7 +525,8 @@ async def run_legacy_mode(args):
             'or update API_ID / API_HASH in hybrid_downloader.py before running.'
         )
 
-    client = TelegramClient('music_session', API_ID, API_HASH)
+    print('Connecting to Telegram...', flush=True)
+    client = TelegramClient('music_session', API_ID, API_HASH, connection_retries=3, timeout=15)
     async with client:
         print('Telegram connected! Starting legacy hybrid engine...')
         with open(args.csv, 'r', encoding='utf-8') as f:
@@ -391,14 +573,17 @@ def parse_args():
         description='Download non-Hi-Res songs from a Telegram Deezload channel or bot.'
     )
     parser.add_argument('--csv', default=DEFAULT_CSV_FILE, help='Path to input CSV (default: extracted_songs.csv)')
-    parser.add_argument('--target', default=DEFAULT_TARGET, help='Telegram channel/bot username or ID (default: @deezload)')
+    parser.add_argument('--target', default=DEFAULT_TARGET, help='Telegram channel/bot username or ID (default: @deezload2bot)')
+    parser.add_argument('--inline-bot', default=DEFAULT_INLINE_BOT, help='Inline search bot for --mode bot (default: @DeezLoadApp)')
     parser.add_argument(
         '--mode',
         choices=['channel', 'bot', 'legacy'],
-        default='channel',
-        help='channel: search a Telegram channel; bot: query a Telegram bot; legacy: original songs_list.csv flow',
+        default='bot',
+        help='bot: inline search @DeezLoadApp + @deezload2bot; channel: search a Telegram channel; legacy: songs_list.csv flow',
     )
     parser.add_argument('--download-dir', default=DEFAULT_DOWNLOAD_DIR, help='Directory to save downloaded files')
+    parser.add_argument('--not-found-file', default='not_found_songs.csv', help='CSV of missed tracks to skip (default: not_found_songs.csv)')
+    parser.add_argument('--retry-not-found', action='store_true', help='Retry tracks listed in not_found_songs.csv instead of skipping them')
     parser.add_argument('--limit', type=int, default=0, help='Optional max number of tracks to process')
     parser.add_argument('--dry-run', action='store_true', help='Preview tracks to download without connecting to Telegram')
     return parser.parse_args()
