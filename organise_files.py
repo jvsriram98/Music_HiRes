@@ -1,0 +1,78 @@
+import os
+import shutil
+from pathlib import Path
+import mutagen
+import re
+
+
+def clean_name(text):
+    if not text:
+        return "Unknown"
+    # Remove special characters that break Windows file paths
+    text = re.sub(r'[\\/*?:"<>|]', "", str(text))
+    return text.strip()
+
+
+def organize_all_music(source_dir, dest_dir):
+    source_path = Path(source_dir)
+    dest_path = Path(dest_dir)
+
+    files_moved = 0
+    folders_skipped = 0
+
+    print("Scanning directories...")
+
+    # Walk through every folder in the source directory
+    for folder in source_path.rglob('*'):
+        if not folder.is_dir():
+            continue
+
+        # Find all audio files in this specific folder
+        audio_files = [f for f in folder.iterdir() if f.is_file() and f.suffix.lower() in [
+            '.mp3', '.flac', '.m4a', '.wav', '.ogg']]
+
+        # CONDITION: If the folder has 1 or 0 songs, leave it alone!
+        if len(audio_files) <= 1:
+            if len(audio_files) == 1:
+                folders_skipped += 1
+            continue
+
+        # Process ALL audio files in the folders that have multiple songs
+        for file_path in audio_files:
+            try:
+                # Read metadata to figure out where it belongs
+                audio = mutagen.File(file_path, easy=True)
+                if audio is None:
+                    continue
+
+                artist = clean_name(audio.get('artist', ['Unknown Artist'])[0])
+                album = clean_name(audio.get('album', ['Unknown Album'])[0])
+                title = clean_name(audio.get('title', [file_path.stem])[0])
+
+                # Create the new organized folder structure: Dest / Artist / Album
+                new_folder = dest_path / artist / album
+                new_folder.mkdir(parents=True, exist_ok=True)
+
+                # Create the new file name
+                new_file_path = new_folder / \
+                    f"{title}{file_path.suffix.lower()}"
+
+                # Move the file
+                if not new_file_path.exists():
+                    shutil.move(str(file_path), str(new_file_path))
+                    print(f"Moved: {title}  -->  {artist}/{album}/")
+                    files_moved += 1
+
+            except Exception as e:
+                print(f"Error processing {file_path.name}: {e}")
+
+    print("-" * 30)
+    print("Organization Complete!")
+    print(f"Files Moved: {files_moved}")
+    print(f"Single/Alone Folders Skipped: {folders_skipped}")
+
+
+# CHANGE THESE PATHS
+# source = The messy folder with random names
+# dest = The new folder where you want the clean Artist/Album structure to be built
+organize_all_music(r'E:\phone_music\Music', r'D:\Music\Organised_music')

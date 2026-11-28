@@ -1,0 +1,24 @@
+# Virtual environment
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Audio files & local music library
+Songs/
+*.flac
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.alac
+*.aiff
+
+# Telethon session files & logs
+*.session
+*.session-journal
+download_log.txt
+not_found_songs.csv
+
+# Environment variables
+.env
