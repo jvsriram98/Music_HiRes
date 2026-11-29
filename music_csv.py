@@ -31,7 +31,12 @@ def quality_rank(row):
 
 
 def normalize_key(artist, song):
-    return (clean_string(artist).lower(), clean_string(song).lower())
+    """Normalize (artist, song) ignoring feat./parentheticals/punctuation so merges upgrade MP3 rows."""
+    base_artist = re.split(r'\s+(?:feat\.?|ft\.?|featuring|vs\.?)\s+|[,&/]', str(artist or ''), maxsplit=1, flags=re.IGNORECASE)[0]
+    base_song = re.sub(r'\([^)]*\)|\[[^\]]*\]', '', str(song or ''))
+    norm_artist = re.sub(r'[^a-z0-9]+', '', base_artist.lower())
+    norm_song = re.sub(r'[^a-z0-9]+', '', base_song.lower())
+    return (norm_artist, norm_song)
 
 
 def read_existing_csv(csv_path):

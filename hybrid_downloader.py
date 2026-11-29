@@ -9,6 +9,7 @@ from pathlib import Path
 import requests
 from bs4 import BeautifulSoup
 from telethon import TelegramClient
+from telethon.errors import FloodWaitError
 from telethon.tl.types import DocumentAttributeAudio, DocumentAttributeFilename
 
 # --- CONFIGURATION ---
@@ -74,9 +75,11 @@ def is_hires_format(fmt):
 
 def find_existing_lossless(download_dir, artist, song):
     """Check if a lossless file for this artist/song already exists in download_dir."""
-    norm_song = normalize_for_match(song)
-    norm_artist = normalize_for_match(artist)
-    if not norm_song:
+    norm_song = normalize_for_match(clean_search_term(song)) or normalize_for_match(song)
+    norm_artist = normalize_for_match(clean_search_term(artist))
+    if norm_artist.isdigit():
+        norm_artist = ''
+    if not norm_song or not Path(download_dir).exists():
         return None
 
     for path in Path(download_dir).rglob('*'):
@@ -237,6 +240,17 @@ def pick_inline_result(results, artist, song):
     return best_res if best_score > 0 else results[0]
 
 
+RATE_LIMIT_PHRASES = ('please wait', 'too many', 'slow down', 'try again', 'flood', 'search options')
+
+
+def is_rate_limited_reply(msg):
+    """Detect bot cooldown/menu replies so rate-limited tracks aren't marked not-found."""
+    text = (getattr(msg, 'text', None) or '').lower()
+    if not text:
+        return False
+    return any(phrase in text for phrase in RATE_LIMIT_PHRASES)
+
+
 async def request_bot_and_download(
     client,
     entity,
@@ -259,6 +273,10 @@ async def request_bot_and_download(
         print(f'[BOT] Inline search {inline_bot}: "{inline_text}"', flush=True)
         try:
             results = await client.inline_query(inline_bot, inline_text)
+        except FloodWaitError as e:
+            print(f'[RATE LIMIT] Telegram FloodWait ({e.seconds}s)...', flush=True)
+            await asyncio.sleep(e.seconds + 2)
+            results = await client.inline_query(inline_bot, inline_text)
         except Exception as e:
             print(f'[BOT] Inline query failed ({e}), falling back to direct message...', flush=True)
             results = None
@@ -276,6 +294,7 @@ async def request_bot_and_download(
         sent = await client.send_message(entity, fallback_query)
 
     clicked_quality = False
+    rate_limited = False
     for sec in range(timeout_seconds):
         print(f'\r  [BOT] Waiting for audio... {sec + 1}/{timeout_seconds}s', end='', flush=True)
 
@@ -287,6 +306,8 @@ async def request_bot_and_download(
         best_msg = None
         best_score = -1
         for msg in candidates:
+            if msg in replies and is_rate_limited_reply(msg):
+                rate_limited = True
             score = score_candidate(msg, clean_artist, clean_song)
             if score > best_score:
                 best_score = score
@@ -313,6 +334,10 @@ async def request_bot_and_download(
             await best_msg.download_media(file=str(dest_path), progress_callback=make_progress_callback('  [BOT]'))
             print()
             return 'DOWNLOADED', dest_path
+
+        if rate_limited:
+            print('\n[RATE LIMIT] Bot asked to slow down / showed menu.')
+            return 'RATE_LIMITED', None
 
         await asyncio.sleep(1)
 
@@ -483,28 +508,50 @@ async def run_deezload_upgrade(args):
             print(f"Track {idx}/{total} ({overall_pct:4.1f}%) | {artist} - {song} (current: {track['Format'] or 'Unknown'})", flush=True)
 
             try:
-                if args.mode == 'channel':
-                    status, path = await search_channel_and_download(client, entity, artist, song, args.download_dir)
-                else:
-                    status, path = await request_bot_and_download(
-                        client, entity, artist, song, args.download_dir, inline_bot=args.inline_bot
-                    )
+                status, path = ('NOT_FOUND', None)
+                attempts = 3 if args.mode == 'bot' else 1
+                for attempt in range(1, attempts + 1):
+                    if args.mode == 'channel':
+                        status, path = await search_channel_and_download(client, entity, artist, song, args.download_dir)
+                    else:
+                        status, path = await request_bot_and_download(
+                            client, entity, artist, song, args.download_dir, inline_bot=args.inline_bot
+                        )
+                    if status != 'RATE_LIMITED':
+                        break
+                    if attempt < attempts:
+                        print(f'[COOLDOWN] Waiting {args.cooldown}s before retry {attempt + 1}/{attempts}...', flush=True)
+                        await asyncio.sleep(args.cooldown)
 
                 if status == 'DOWNLOADED':
                     downloaded += 1
                     logging.info(f'DOWNLOADED: {artist} - {song} -> {path}')
                 elif status == 'ALREADY_EXISTS':
                     logging.info(f'ALREADY_EXISTS: {artist} - {song} -> {path}')
+                elif status == 'RATE_LIMITED':
+                    errors += 1
+                    print('[SKIP] Still rate-limited after retries; NOT adding to not_found_songs.csv.')
+                    logging.warning(f'RATE_LIMITED: {artist} - {song}')
                 else:
                     not_found.append(track)
                     print(f'[MISS] No matching audio found in {args.target}.')
                     logging.info(f'NOT_FOUND: {artist} - {song}')
+            except FloodWaitError as e:
+                errors += 1
+                print(f'[RATE LIMIT] Telegram FloodWait ({e.seconds}s); pausing...', flush=True)
+                logging.warning(f'FLOOD_WAIT: {artist} - {song} | {e.seconds}s')
+                await asyncio.sleep(e.seconds + 2)
             except Exception as e:
                 errors += 1
                 print(f'[ERROR] {artist} - {song}: {e}')
                 logging.error(f'ERROR: {artist} - {song} | {e}')
 
-            await asyncio.sleep(1.5)
+            if idx < total:
+                if args.batch_size > 0 and idx % args.batch_size == 0:
+                    print(f'\n[PACING] Batch of {args.batch_size} reached; pausing {args.batch_pause}s for bot cooldown...', flush=True)
+                    await asyncio.sleep(args.batch_pause)
+                else:
+                    await asyncio.sleep(args.delay)
 
     if not_found:
         save_not_found_rows(args.not_found_file, existing_not_found, not_found)
@@ -584,6 +631,10 @@ def parse_args():
     parser.add_argument('--download-dir', default=DEFAULT_DOWNLOAD_DIR, help='Directory to save downloaded files')
     parser.add_argument('--not-found-file', default='not_found_songs.csv', help='CSV of missed tracks to skip (default: not_found_songs.csv)')
     parser.add_argument('--retry-not-found', action='store_true', help='Retry tracks listed in not_found_songs.csv instead of skipping them')
+    parser.add_argument('--delay', type=float, default=4.0, help='Seconds to wait between tracks (default: 4.0)')
+    parser.add_argument('--batch-size', type=int, default=20, help='Pause every N tracks to avoid bot rate limits (default: 20, 0 to disable)')
+    parser.add_argument('--batch-pause', type=int, default=45, help='Seconds to pause after each batch (default: 45)')
+    parser.add_argument('--cooldown', type=int, default=60, help='Seconds to wait when bot returns a rate-limit message (default: 60)')
     parser.add_argument('--limit', type=int, default=0, help='Optional max number of tracks to process')
     parser.add_argument('--dry-run', action='store_true', help='Preview tracks to download without connecting to Telegram')
     return parser.parse_args()

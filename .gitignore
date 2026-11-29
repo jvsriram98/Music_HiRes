@@ -4,6 +4,9 @@ venv/
 __pycache__/
 *.pyc
 
+# Local slskd binaries & config
+slskd/
+
 # Audio files & local music library
 Songs/
 *.flac
@@ -17,9 +20,11 @@ Songs/
 # Telethon session files & logs
 *.session
 *.session-journal
+# Local song lists & backups
+*.csv
 *.bak
 download_log.txt
-not_found_songs.csv
+slskd_download_log.txt
 
 # Environment variables
 .env

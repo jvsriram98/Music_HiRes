@@ -12,6 +12,7 @@ Music_HiRes/
 ├── music_csv.py                 # Scans a music folder and exports metadata & audio quality to CSV
 ├── clean_metadata.py            # Cleans noisy tags & fixes Artist/Album via iTunes Search API
 ├── hybrid_downloader.py         # Downloads FLACs via Telegram Deezload with MP3 fallback
+├── slskd_downloader.py          # Automates Soulseek FLAC search & downloads via slskd API
 ├── Requirements.txt             # Python dependencies
 ├── HiRes_Music_Library_Plans.md # Initial architecture notes and Internet Archive reference plans
 ├── songs_list.csv               # Input list of Primary & Fallback links for hybrid_downloader.py
