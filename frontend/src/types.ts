@@ -84,6 +84,20 @@ export interface TrackRow {
   Status: string;
 }
 
+export interface TracksPageResponse {
+  tracks: TrackRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  formats: string[];
+}
+
+export interface TrackDetail extends TrackRow {
+  localFile: string | null;
+  hasAudio: boolean;
+}
+
 export interface ToastItem {
   id: string;
   title: string;

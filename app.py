@@ -21,8 +21,16 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from music_utils import load_dotenv
-from slskd_downloader import make_session
+from music_utils import (
+    AUDIO_EXTENSIONS,
+    CSV_FIELDNAMES,
+    find_existing_lossless,
+    load_dotenv,
+    load_not_found_rows,
+    normalize,
+    save_not_found_rows,
+)
+from slskd_downloader import make_session, search_and_queue
 
 load_dotenv()
 
@@ -74,6 +82,14 @@ class RunRequest(BaseModel):
     downloadDir: str = 'Songs'
 
 
+class TrackUpdateRequest(BaseModel):
+    """Payload for inline track metadata editing."""
+
+    Artist: str
+    Song: str
+    Album: str = ''
+
+
 def _slskd_config():
     return {
         'url': os.environ.get('SLSKD_URL', 'http://localhost:5030').rstrip('/'),
@@ -95,11 +111,48 @@ def _get_slskd_session(force_refresh=False):
         return cfg['url'], SLSKD_SESSION
 
 
+CSV_LOCK = threading.Lock()
+
+
 def _read_csv_rows(csv_path=CSV_PATH):
     if not csv_path.exists():
         return []
-    with open(csv_path, 'r', encoding='utf-8', newline='') as f:
-        return list(csv.DictReader(f))
+    with CSV_LOCK:
+        with open(csv_path, 'r', encoding='utf-8', newline='') as f:
+            return list(csv.DictReader(f))
+
+
+def _write_csv_rows(rows, csv_path=CSV_PATH):
+    with CSV_LOCK:
+        with open(csv_path, 'w', encoding='utf-8', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES)
+            writer.writeheader()
+            for row in rows:
+                writer.writerow({k: row.get(k, '') for k in CSV_FIELDNAMES})
+
+
+def _find_local_audio_file(artist: str, song: str) -> Optional[Path]:
+    """Locate a matching local audio file in Songs/ or Music/ for preview/inspection."""
+    search_dirs = [BASE_DIR / 'Songs', BASE_DIR / 'Music']
+    for d in search_dirs:
+        if not d.exists():
+            continue
+        lossless = find_existing_lossless(d, artist, song)
+        if lossless:
+            return Path(lossless)
+
+    norm_song = normalize(song)
+    if not norm_song:
+        return None
+    for d in search_dirs:
+        if not d.exists():
+            continue
+        for root, _, files in os.walk(d):
+            for fname in files:
+                p = Path(root) / fname
+                if p.suffix.lower() in AUDIO_EXTENSIONS and norm_song in normalize(p.stem):
+                    return p
+    return None
 
 
 def get_library_stats():
@@ -120,15 +173,32 @@ def get_library_stats():
     }
 
 
-def get_filtered_tracks(status_filter='', query='', limit=150):
-    """Return filtered track rows from extracted_songs.csv."""
+def get_filtered_tracks(
+    status_filter='',
+    fmt_filter='',
+    query='',
+    sort_by='row',
+    sort_dir='asc',
+    page=1,
+    page_size=50,
+):
+    """Return paginated, sorted, and filtered track rows from extracted_songs.csv."""
     rows = _read_csv_rows()
     q = query.strip().lower()
     s = status_filter.strip().lower()
+    f_filter = fmt_filter.strip().upper()
+    formats_counter = Counter()
+
     matched = []
     for idx, row in enumerate(rows, 1):
-        row_status = (row.get('Status') or 'Pending').strip()
+        row_status = (row.get('Status') or 'Pending').strip() or 'Pending'
+        row_fmt = (row.get('Format') or '').strip().upper()
+        if row_fmt:
+            formats_counter[row_fmt] += 1
+
         if s and s != 'all' and row_status.lower() != s:
+            continue
+        if f_filter and f_filter != 'ALL' and row_fmt != f_filter:
             continue
         if q:
             haystack = (
@@ -146,9 +216,29 @@ def get_filtered_tracks(status_filter='', query='', limit=150):
             'Sample Rate': row.get('Sample Rate', ''),
             'Status': row_status,
         })
-        if len(matched) >= limit:
-            break
-    return matched
+
+    allowed_sort = {'row', 'Artist', 'Song', 'Album', 'Format', 'Status'}
+    sort_key = sort_by if sort_by in allowed_sort else 'row'
+    reverse = sort_dir.lower() == 'desc'
+    if sort_key == 'row':
+        matched.sort(key=lambda x: x['row'], reverse=reverse)
+    else:
+        matched.sort(key=lambda x: str(x.get(sort_key) or '').lower(), reverse=reverse)
+
+    total = len(matched)
+    total_pages = max(1, (total + page_size - 1) // page_size)
+    safe_page = min(max(1, page), total_pages)
+    start = (safe_page - 1) * page_size
+    end = start + page_size
+
+    return {
+        'tracks': matched[start:end],
+        'total': total,
+        'page': safe_page,
+        'pageSize': page_size,
+        'totalPages': total_pages,
+        'formats': [fmt for fmt, _ in formats_counter.most_common(12)],
+    }
 
 
 def check_slskd_status():
@@ -522,10 +612,122 @@ def api_stats():
 @app.get('/api/tracks')
 def api_tracks(
     status: str = Query(default=''),
+    fmt: str = Query(default=''),
     q: str = Query(default=''),
-    limit: int = Query(default=150, ge=1, le=500),
+    sort_by: str = Query(default='row'),
+    sort_dir: str = Query(default='asc'),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=50, ge=10, le=200),
 ):
-    return {'tracks': get_filtered_tracks(status, q, limit)}
+    return get_filtered_tracks(
+        status_filter=status,
+        fmt_filter=fmt,
+        query=q,
+        sort_by=sort_by,
+        sort_dir=sort_dir,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@app.get('/api/tracks/{row_num}')
+def api_track_detail(row_num: int):
+    rows = _read_csv_rows()
+    if row_num < 1 or row_num > len(rows):
+        raise HTTPException(status_code=404, detail='Track row not found')
+    row = rows[row_num - 1]
+    artist = row.get('Artist', '')
+    song = row.get('Song', '')
+    local_file = _find_local_audio_file(artist, song)
+    return {
+        'row': row_num,
+        'Artist': artist,
+        'Song': song,
+        'Album': row.get('Album', ''),
+        'Format': row.get('Format', ''),
+        'Bitrate': row.get('Bitrate', ''),
+        'Sample Rate': row.get('Sample Rate', ''),
+        'Status': (row.get('Status') or 'Pending').strip() or 'Pending',
+        'localFile': str(local_file) if local_file else None,
+        'hasAudio': local_file is not None,
+    }
+
+
+@app.patch('/api/tracks/{row_num}')
+def api_update_track(row_num: int, payload: TrackUpdateRequest):
+    rows = _read_csv_rows()
+    if row_num < 1 or row_num > len(rows):
+        raise HTTPException(status_code=404, detail='Track row not found')
+    row = rows[row_num - 1]
+    row['Artist'] = payload.Artist.strip()
+    row['Song'] = payload.Song.strip()
+    row['Album'] = payload.Album.strip()
+    _write_csv_rows(rows)
+    return {'ok': True, 'track': {'row': row_num, **row}}
+
+
+@app.get('/api/tracks/{row_num}/audio')
+def api_track_audio(row_num: int):
+    rows = _read_csv_rows()
+    if row_num < 1 or row_num > len(rows):
+        raise HTTPException(status_code=404, detail='Track row not found')
+    row = rows[row_num - 1]
+    local_file = _find_local_audio_file(row.get('Artist', ''), row.get('Song', ''))
+    if not local_file or not local_file.exists():
+        raise HTTPException(status_code=404, detail='Local audio file not found')
+    return FileResponse(local_file)
+
+
+@app.post('/api/tracks/{row_num}/retry')
+def api_retry_track(row_num: int):
+    """Clear track from not_found_songs.csv, mark Pending, and queue on Soulseek if online."""
+    rows = _read_csv_rows()
+    if row_num < 1 or row_num > len(rows):
+        raise HTTPException(status_code=404, detail='Track row not found')
+    row = rows[row_num - 1]
+    artist = row.get('Artist', '').strip()
+    song = row.get('Song', '').strip()
+    key = (normalize(artist), normalize(song))
+
+    nf_path = BASE_DIR / 'not_found_songs.csv'
+    nf_rows = load_not_found_rows(nf_path)
+    if key in nf_rows:
+        nf_rows.pop(key, None)
+        save_not_found_rows(nf_path, nf_rows)
+
+    status = check_slskd_status()
+    if not status['online']:
+        row['Status'] = 'Pending'
+        _write_csv_rows(rows)
+        return {
+            'ok': True,
+            'queued': False,
+            'message': 'Marked Pending (start slskd to search immediately).',
+            'Status': 'Pending',
+        }
+
+    try:
+        url, session = _get_slskd_session()
+        outcome, detail = search_and_queue(session, url, artist, song, search_wait=8, allow_lossy=False)
+        if outcome == 'QUEUED':
+            row['Status'] = 'Queued'
+            _write_csv_rows(rows)
+            return {
+                'ok': True,
+                'queued': True,
+                'message': f'Queued on Soulseek: {detail}',
+                'Status': 'Queued',
+            }
+        row['Status'] = 'Pending'
+        _write_csv_rows(rows)
+        return {
+            'ok': True,
+            'queued': False,
+            'message': f'No peer match found right now ({outcome}); marked Pending.',
+            'Status': 'Pending',
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.get('/api/status')

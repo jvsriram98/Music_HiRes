@@ -54,6 +54,7 @@ export function App() {
     toasts,
     pushToast,
     dismissToast,
+    refreshStats,
     refreshTransfers,
   } = useTelemetry();
 
@@ -372,7 +373,12 @@ export function App() {
                 />
               )}
 
-              {view === 'library' && <LibraryExplorerView />}
+              {view === 'library' && (
+                <LibraryExplorerView
+                  onToast={pushToast}
+                  onStatsChange={refreshStats}
+                />
+              )}
             </motion.div>
           </AnimatePresence>
         </main>
