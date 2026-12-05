@@ -3,498 +3,1033 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Music_HiRes — Control Center</title>
+  <title>Music_HiRes — Studio Control Center</title>
   <style>
     :root {
-      --bg: #0d1117;
-      --surface: #161b22;
-      --surface-2: #1f2630;
-      --border: #30363d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #58a6ff;
-      --green: #3fb950;
-      --yellow: #d29922;
-      --red: #f85149;
-      --purple: #bc8cff;
+      --bg: #080b11;
+      --bg-glow: radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.08), transparent 40%),
+                 radial-gradient(circle at 85% 80%, rgba(16, 185, 129, 0.07), transparent 42%);
+      --sidebar: rgba(13, 18, 28, 0.92);
+      --panel: rgba(18, 25, 38, 0.78);
+      --panel-2: rgba(25, 34, 51, 0.85);
+      --border: rgba(148, 163, 184, 0.14);
+      --border-hi: rgba(34, 211, 238, 0.35);
+      --text: #eef2f8;
+      --muted: #8b9bb4;
+      --cyan: #22d3ee;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --violet: #a78bfa;
+      --radius: 14px;
     }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
+      background-image: var(--bg-glow);
       color: var(--text);
+      min-height: 100vh;
+      display: flex;
       line-height: 1.45;
     }
-    header {
-      padding: 16px 28px;
-      background: var(--surface);
+
+    /* Sidebar */
+    .sidebar {
+      width: 248px;
+      flex-shrink: 0;
+      background: var(--sidebar);
+      backdrop-filter: blur(16px);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 20px 14px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 10px 20px;
       border-bottom: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, var(--cyan), var(--emerald));
+      display: grid;
+      place-items: center;
+      color: #061018;
+      font-weight: 800;
+      font-size: 15px;
+      box-shadow: 0 0 18px rgba(34, 211, 238, 0.3);
+    }
+    .brand h1 { font-size: 15px; font-weight: 700; letter-spacing: 0.2px; }
+    .brand span { font-size: 11px; color: var(--muted); display: block; }
+
+    .nav-list { display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      text-align: left;
+      width: 100%;
+    }
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+    }
+    .nav-item.active {
+      background: rgba(34, 211, 238, 0.1);
+      border-color: var(--border-hi);
+      color: var(--cyan);
+      font-weight: 600;
+    }
+    .nav-badge {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--text);
+    }
+    .nav-badge.live {
+      background: rgba(16, 185, 129, 0.2);
+      color: var(--emerald);
+    }
+
+    .sidebar-footer {
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .sidebar-link {
+      font-size: 12.5px;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      text-align: center;
+      transition: all 0.18s ease;
+    }
+    .sidebar-link:hover { color: var(--cyan); border-color: var(--border-hi); }
+
+    /* Main Layout */
+    .main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 15, 23, 0.85);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 26px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      position: sticky;
-      top: 0;
-      z-index: 10;
     }
-    header h1 { font-size: 19px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
-    .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .status-pill {
-      display: inline-flex; align-items: center; gap: 7px;
-      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 500;
-      border: 1px solid var(--border); background: var(--surface-2);
-      text-decoration: none; color: var(--text);
+    .topbar-title h2 { font-size: 17px; font-weight: 650; }
+    .topbar-title p { font-size: 12px; color: var(--muted); }
+
+    .topbar-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
     }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
-    .dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); }
-    .dot.offline { background: var(--red); }
 
-    .container { max-width: 1320px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
-
-    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
-    .card {
-      background: var(--surface);
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 500;
+      background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      color: var(--muted);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+    .dot.warn { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+    .dot.err { background: var(--rose); box-shadow: 0 0 8px var(--rose); }
+    .dot.pulse { animation: pulse 1.4s infinite; }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 7px 13px;
+      border-radius: 9px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--cyan); color: var(--cyan); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, #06b6d4, #10b981);
+      border: none;
+      color: #05131a;
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(1.08); color: #05131a; }
+    .btn-danger {
+      background: rgba(244, 63, 94, 0.15);
+      border-color: rgba(244, 63, 94, 0.4);
+      color: #fda4af;
+    }
+    .btn-danger:hover:not(:disabled) { background: rgba(244, 63, 94, 0.28); color: #fff; }
+
+    .content {
+      padding: 24px 26px 40px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .view { display: none; flex-direction: column; gap: 20px; }
+    .view.active { display: flex; }
+
+    /* Cards & Grids */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 14px;
+    }
+    .card {
+      background: var(--panel);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
       padding: 18px;
     }
-    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .kpi-value { font-size: 30px; font-weight: 700; margin-top: 6px; }
-    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .kpi-value { font-size: 28px; font-weight: 750; letter-spacing: -0.5px; }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
 
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-    @media (max-width: 920px) { .grid-2 { grid-template-columns: 1fr; } }
-
-    .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
-
-    .chart-wrap { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
-    .legend { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 160px; }
-    .legend-item { display: flex; justify-content: space-between; font-size: 13px; align-items: center; }
-    .legend-left { display: flex; align-items: center; gap: 8px; }
-    .swatch { width: 10px; height: 10px; border-radius: 3px; }
-
-    .bar-row { display: grid; grid-template-columns: 70px 1fr 56px; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; }
-    .bar-track { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
-    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--purple)); transition: width 0.5s ease; }
-
-    .controls-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; }
-    label.field { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
-    input[type="number"], input[type="text"] {
-      background: var(--bg); color: var(--text); border: 1px solid var(--border);
-      border-radius: 6px; padding: 6px 10px; font-size: 13px;
+    /* 5-Stage Stepper */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
     }
-    input[type="number"] { width: 84px; }
-
-    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
-    button {
-      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
-      padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer;
-      transition: 0.15s; display: inline-flex; align-items: center; gap: 7px;
+    .step-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 13px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      text-align: left;
+      color: var(--text);
     }
-    button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.btn-primary { background: rgba(63, 185, 80, 0.16); border-color: rgba(63, 185, 80, 0.5); color: var(--green); }
-    button.btn-primary:hover:not(:disabled) { background: rgba(63, 185, 80, 0.25); color: #7ee787; border-color: var(--green); }
-    button.btn-danger { background: rgba(248, 81, 73, 0.14); border-color: rgba(248, 81, 73, 0.5); color: var(--red); }
-
-    .progress-box { margin-top: 16px; padding: 14px; border-radius: 10px; background: #0b0f14; border: 1px solid var(--border); }
-    .progress-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 8px; gap: 10px; }
-    .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
-    .eq span { width: 3px; background: var(--green); border-radius: 2px; animation: eq 0.8s ease-in-out infinite alternate; }
-    .eq span:nth-child(2) { animation-delay: 0.2s; }
-    .eq span:nth-child(3) { animation-delay: 0.4s; }
-    @keyframes eq { from { height: 4px; } to { height: 14px; } }
-
-    .progress-bar-outer {
-      width: 100%; height: 12px; background: var(--surface-2); border-radius: 999px; overflow: hidden;
+    .step-card:hover { border-color: rgba(34, 211, 238, 0.45); transform: translateY(-1px); }
+    .step-card.selected {
+      border-color: var(--cyan);
+      background: rgba(34, 211, 238, 0.09);
+      box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.25);
     }
-    .progress-bar-inner {
-      height: 100%; width: 0%; border-radius: 999px;
-      background: linear-gradient(90deg, var(--green), var(--accent));
-      transition: width 0.35s ease;
+    .step-num {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--cyan);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin-bottom: 4px;
     }
-    .progress-bar-inner.running {
-      background-size: 28px 28px;
-      background-image: linear-gradient(
-        45deg,
-        rgba(255,255,255,0.18) 25%, transparent 25%,
-        transparent 50%, rgba(255,255,255,0.18) 50%,
-        rgba(255,255,255,0.18) 75%, transparent 75%, transparent
-      );
-      background-color: var(--green);
-      animation: stripes 0.9s linear infinite;
-    }
-    @keyframes stripes { from { background-position: 0 0; } to { background-position: 28px 0; } }
+    .step-title { font-size: 13.5px; font-weight: 650; margin-bottom: 3px; }
+    .step-desc { font-size: 11.5px; color: var(--muted); }
 
-    pre.log-box {
-      margin-top: 12px;
-      background: #090d12;
+    /* Config Form & Progress */
+    .runner-grid {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 980px) {
+      .runner-grid { grid-template-columns: 1fr; }
+      .sidebar { width: 205px; }
+    }
+    @media (max-width: 720px) {
+      body { flex-direction: column; }
+      .sidebar { width: 100%; height: auto; position: static; }
+      .nav-list { flex-direction: row; flex-wrap: wrap; }
+      .nav-item { width: auto; }
+    }
+
+    .form-group { margin-bottom: 12px; }
+    .form-group label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .input {
+      width: 100%;
+      background: #0b1019;
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 12px;
-      height: 210px;
-      overflow-y: auto;
+      padding: 8px 10px;
+      color: var(--text);
+      font-size: 13px;
+    }
+    .input:focus { outline: none; border-color: var(--cyan); }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      margin-bottom: 9px;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .progress-wrap {
+      background: #0b1019;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    .progress-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      margin-bottom: 8px;
+    }
+    .progress-track {
+      height: 8px;
+      background: rgba(148, 163, 184, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--emerald));
+      transition: width 0.25s ease;
+    }
+
+    /* Terminal Console */
+    .console-box {
+      background: #05080d;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      height: 360px;
+    }
+    .console-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 12px;
+      border-bottom: 1px solid var(--border);
       font-size: 12px;
-      color: #c9d1d9;
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      color: var(--muted);
+    }
+    .console-actions { display: flex; gap: 8px; align-items: center; }
+    .console-logs {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px 12px;
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      color: #cbd5e1;
       white-space: pre-wrap;
       word-break: break-word;
     }
+    .log-line.done { color: var(--emerald); }
+    .log-line.err { color: var(--rose); }
+    .log-line.cmd { color: var(--cyan); }
 
-    .table-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
-    .pill-btn { padding: 5px 10px; font-size: 12px; border-radius: 999px; }
-    .pill-btn.active { background: rgba(88, 166, 255, 0.16); border-color: var(--accent); color: var(--accent); }
-
-    .table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); }
-    th { background: var(--surface-2); position: sticky; top: 0; font-size: 11.5px; text-transform: uppercase; color: var(--muted); }
-    tr:hover td { background: rgba(88, 166, 255, 0.05); }
-    .tag {
-      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    th, td {
+      padding: 10px 12px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
     }
-    .tag-hires { background: rgba(188, 140, 255, 0.16); color: var(--purple); }
-    .tag-downloaded { background: rgba(63, 185, 80, 0.16); color: var(--green); }
-    .tag-queued { background: rgba(88, 166, 255, 0.16); color: var(--accent); }
-    .tag-pending { background: rgba(210, 153, 34, 0.16); color: var(--yellow); }
-    .tag-notfound { background: rgba(248, 81, 73, 0.16); color: var(--red); }
+    th { font-size: 11.5px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.4px; }
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(148, 163, 184, 0.15);
+      color: var(--text);
+    }
+    .tag.hires { background: rgba(16, 185, 129, 0.18); color: var(--emerald); }
+    .tag.downloaded { background: rgba(34, 211, 238, 0.18); color: var(--cyan); }
+    .tag.pending { background: rgba(245, 158, 11, 0.18); color: var(--amber); }
+    .tag.notfound { background: rgba(244, 63, 94, 0.18); color: var(--rose); }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
   </style>
 </head>
 <body>
-  <header>
-    <h1>Music_HiRes Control Center</h1>
-    <div class="header-right">
-      <a class="status-pill" id="slskdPill" href="http://localhost:5030" target="_blank" rel="noopener">
-        <span class="dot" id="slskdDot"></span>
-        <span id="slskdText">Checking slskd...</span>
-      </a>
-      <a class="status-pill" href="/walkthrough">How It Works</a>
-      <button onclick="refreshAll()">Refresh</button>
-    </div>
-  </header>
-
-  <div class="container">
-    <div class="kpi-grid">
-      <div class="card">
-        <div class="kpi-label">Total Library</div>
-        <div class="kpi-value" id="kpiTotal">—</div>
-        <div class="kpi-sub">Tracks in extracted_songs.csv</div>
-      </div>
-      <div class="card">
-        <div class="kpi-label">Lossless Ready</div>
-        <div class="kpi-value" style="color:var(--green)" id="kpiReady">—</div>
-        <div class="kpi-sub" id="kpiReadySub">Hi-Res + Downloaded</div>
-      </div>
-      <div class="card">
-        <div class="kpi-label">Pending Upgrade</div>
-        <div class="kpi-value" style="color:var(--yellow)" id="kpiPending">—</div>
-        <div class="kpi-sub">Remaining to search</div>
-      </div>
-      <div class="card">
-        <div class="kpi-label">Not Found</div>
-        <div class="kpi-value" style="color:var(--red)" id="kpiNotFound">—</div>
-        <div class="kpi-sub">In not_found_songs.csv</div>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">HR</div>
+      <div>
+        <h1>Music_HiRes</h1>
+        <span>Studio Control v2</span>
       </div>
     </div>
 
-    <div class="grid-2">
-      <div class="card">
-        <h2>Library Status Breakdown</h2>
-        <div class="chart-wrap">
-          <svg width="160" height="160" viewBox="0 0 160 160" id="donutSvg"></svg>
-          <div class="legend" id="donutLegend"></div>
+    <nav class="nav-list">
+      <button class="nav-item active" data-view="overview">
+        <span>Overview</span>
+        <span class="nav-badge" id="nav-total-badge">0</span>
+      </button>
+      <button class="nav-item" data-view="transfers">
+        <span>Live Transfers</span>
+        <span class="nav-badge" id="nav-transfer-badge">0</span>
+      </button>
+      <button class="nav-item" data-view="runner">
+        <span>Pipeline Runner</span>
+        <span class="nav-badge" id="nav-job-badge">Idle</span>
+      </button>
+      <button class="nav-item" data-view="library">
+        <span>Library Explorer</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <a class="sidebar-link" href="/walkthrough" target="_blank">Backend Walkthrough ↗</a>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <h2 id="view-heading">Overview</h2>
+        <p id="view-sub">Library health, quick actions, and live pipeline status</p>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="pill" title="Real-time Server-Sent Events stream">
+          <span class="dot warn" id="sse-dot"></span>
+          <span id="sse-label">SSE Connecting...</span>
         </div>
-      </div>
-      <div class="card">
-        <h2>Audio Formats</h2>
-        <div id="formatBars"></div>
-      </div>
-    </div>
 
-    <div class="card">
-      <h2>Pipeline Runner</h2>
-      <div class="controls-row">
-        <label class="field">Batch Limit <input type="number" id="limitInput" value="50" min="0" /></label>
-        <label class="field">Download Dir <input type="text" id="dirInput" value="Songs" /></label>
-        <label class="field"><input type="checkbox" id="dryRunChk" /> Dry Run</label>
-        <label class="field"><input type="checkbox" id="allowLossyChk" /> Allow Lossy</label>
-        <label class="field"><input type="checkbox" id="retryNotFoundChk" /> Retry Not Found</label>
-      </div>
-      <div class="btn-row">
-        <button class="btn-primary" id="btnSlskd" onclick="runAction('slskd')">Start Soulseek Download</button>
-        <button id="btnSync" onclick="runAction('sync_status')">Sync CSV Status</button>
-        <button id="btnScan" onclick="runAction('music_csv')">Scan &amp; Merge Library</button>
-        <button id="btnClean" onclick="runAction('clean_metadata')">Clean Metadata</button>
-        <button id="btnHybrid" onclick="runAction('hybrid')">Telegram Fallback</button>
-        <button class="btn-danger" id="btnStop" onclick="stopAction()" disabled>Stop Job</button>
-      </div>
+        <div class="pill">
+          <span class="dot" id="job-dot"></span>
+          <span id="job-pill-text">Job: Idle</span>
+        </div>
 
-      <div class="progress-box">
-        <div class="progress-head">
-          <span id="jobLabel">Idle — select an action above to run.</span>
-          <span id="jobPct">0%</span>
+        <div class="pill">
+          <span class="dot" id="slskd-dot"></span>
+          <span id="slskd-label">slskd: Checking...</span>
         </div>
-        <div class="progress-bar-outer">
-          <div class="progress-bar-inner" id="jobBar"></div>
-        </div>
-        <pre class="log-box" id="logBox">Ready.</pre>
-      </div>
-    </div>
 
-    <div class="card">
-      <h2>Track Explorer</h2>
-      <div class="table-tools">
-        <div class="pills" id="statusPills">
-          <button class="pill-btn active" data-status="all">All</button>
-          <button class="pill-btn" data-status="Pending">Pending</button>
-          <button class="pill-btn" data-status="Downloaded">Downloaded</button>
-          <button class="pill-btn" data-status="Queued">Queued</button>
-          <button class="pill-btn" data-status="Hi-Res">Hi-Res</button>
-          <button class="pill-btn" data-status="Not Found">Not Found</button>
+        <button class="btn" id="slskd-toggle-btn" onclick="toggleSlskd()">Start slskd</button>
+      </div>
+    </header>
+
+    <div class="content">
+      <!-- OVERVIEW -->
+      <section class="view active" id="view-overview">
+        <div class="kpi-grid">
+          <div class="card">
+            <div class="kpi-label">Total Tracks</div>
+            <div class="kpi-value" id="kpi-total">—</div>
+            <div class="kpi-sub">Indexed in extracted_songs.csv</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Hi-Res (24-bit / Lossless)</div>
+            <div class="kpi-value" style="color: var(--emerald)" id="kpi-hires">—</div>
+            <div class="kpi-sub">Already target quality</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Downloaded</div>
+            <div class="kpi-value" style="color: var(--cyan)" id="kpi-downloaded">—</div>
+            <div class="kpi-sub">Upgraded to lossless</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Pending Upgrade</div>
+            <div class="kpi-value" style="color: var(--amber)" id="kpi-pending">—</div>
+            <div class="kpi-sub">Queued for Soulseek / Telegram</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Not Found</div>
+            <div class="kpi-value" style="color: var(--rose)" id="kpi-notfound">—</div>
+            <div class="kpi-sub">Available for retry or fallback</div>
+          </div>
         </div>
-        <input type="text" id="searchInput" placeholder="Search artist, song, or album..." style="min-width:250px;" />
-      </div>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Artist</th>
-              <th>Song</th>
-              <th>Album</th>
-              <th>Format</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody id="tracksBody"></tbody>
-        </table>
-      </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <div>
+              <strong>Quick Pipeline Actions</strong>
+              <div style="font-size:12px;color:var(--muted)">Jump straight into a stage or open the full Pipeline Runner.</div>
+            </div>
+            <button class="btn btn-primary" onclick="switchView('runner')">Open Pipeline Runner →</button>
+          </div>
+          <div class="stepper" id="overview-quick-actions"></div>
+        </div>
+      </section>
+
+      <!-- LIVE TRANSFERS -->
+      <section class="view" id="view-transfers">
+        <div class="kpi-grid">
+          <div class="card">
+            <div class="kpi-label">Active Downloads</div>
+            <div class="kpi-value" style="color: var(--cyan)" id="tr-active">0</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Queued</div>
+            <div class="kpi-value" style="color: var(--amber)" id="tr-queued">0</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Completed</div>
+            <div class="kpi-value" style="color: var(--emerald)" id="tr-completed">0</div>
+          </div>
+          <div class="card">
+            <div class="kpi-label">Aggregate Speed</div>
+            <div class="kpi-value" id="tr-speed">0 KB/s</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="toolbar">
+            <strong>Live Soulseek Transfers (slskd)</strong>
+            <button class="btn" onclick="refreshTransfers()">Refresh Now</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>File</th>
+                  <th>Peer</th>
+                  <th>State</th>
+                  <th>Progress</th>
+                  <th>Speed</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="transfers-tbody">
+                <tr><td colspan="6" style="color:var(--muted)">Waiting for transfer telemetry...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- PIPELINE RUNNER -->
+      <section class="view" id="view-runner">
+        <div class="card">
+          <div style="margin-bottom:12px; font-size:13px; color:var(--muted)">
+            Select a stage below, tune its parameters, and stream real-time execution output.
+          </div>
+          <div class="stepper" id="runner-stepper"></div>
+        </div>
+
+        <div class="runner-grid">
+          <div class="card">
+            <h3 id="selected-stage-title" style="font-size:15px;margin-bottom:4px">Soulseek Downloader</h3>
+            <p id="selected-stage-desc" style="font-size:12px;color:var(--muted);margin-bottom:14px"></p>
+
+            <div class="form-group">
+              <label for="opt-dir">Download / Music Directory</label>
+              <input class="input" id="opt-dir" value="Songs" />
+            </div>
+
+            <div class="form-group" id="wrap-limit">
+              <label for="opt-limit">Track Limit (0 = all pending)</label>
+              <input class="input" id="opt-limit" type="number" min="0" value="0" />
+            </div>
+
+            <label class="check-row" id="wrap-dry">
+              <input type="checkbox" id="opt-dry" />
+              <span>Dry Run (preview only, no writes)</span>
+            </label>
+
+            <label class="check-row" id="wrap-lossy">
+              <input type="checkbox" id="opt-lossy" />
+              <span>Allow Lossy Fallback (320kbps MP3/M4A)</span>
+            </label>
+
+            <label class="check-row" id="wrap-retry">
+              <input type="checkbox" id="opt-retry" />
+              <span>Retry Not Found Tracks</span>
+            </label>
+
+            <div style="display:flex; gap:10px; margin-top:16px;">
+              <button class="btn btn-primary" id="run-btn" style="flex:1;justify-content:center" onclick="runSelectedStage()">
+                ▶ Run Stage
+              </button>
+              <button class="btn btn-danger" id="stop-btn" onclick="stopJob()" disabled>
+                ■ Stop
+              </button>
+            </div>
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;">
+            <div class="progress-wrap">
+              <div class="progress-head">
+                <span id="prog-label">Ready</span>
+                <span id="prog-pct">0%</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill" id="prog-fill"></div>
+              </div>
+              <div id="prog-detail" style="font-size:11.5px;color:var(--muted);margin-top:6px">Idle</div>
+            </div>
+
+            <div class="console-box">
+              <div class="console-bar">
+                <span>Live SSE Console</span>
+                <div class="console-actions">
+                  <label style="display:flex;align-items:center;gap:5px;cursor:pointer">
+                    <input type="checkbox" id="auto-scroll" checked /> Auto-scroll
+                  </label>
+                  <button class="btn" style="padding:3px 8px;font-size:11px" onclick="copyLogs()">Copy</button>
+                  <button class="btn" style="padding:3px 8px;font-size:11px" onclick="clearConsole()">Clear</button>
+                </div>
+              </div>
+              <div class="console-logs" id="console-logs"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- LIBRARY EXPLORER -->
+      <section class="view" id="view-library">
+        <div class="card">
+          <div class="toolbar">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;flex:1">
+              <input class="input" id="lib-search" style="max-width:300px" placeholder="Search artist, song, album..." oninput="debouncedLoadTracks()" />
+              <select class="input" id="lib-status" style="max-width:170px" onchange="loadTracks()">
+                <option value="all">All Statuses</option>
+                <option value="Hi-Res">Hi-Res</option>
+                <option value="Downloaded">Downloaded</option>
+                <option value="Pending">Pending</option>
+                <option value="Not Found">Not Found</option>
+              </select>
+            </div>
+            <button class="btn" onclick="loadTracks()">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Artist</th>
+                  <th>Song</th>
+                  <th>Album</th>
+                  <th>Format</th>
+                  <th>Bitrate / Rate</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="library-tbody">
+                <tr><td colspan="7" style="color:var(--muted)">Loading library...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </div>
-  </div>
+  </main>
 
   <script>
-    const STATUS_COLORS = {
-      "Hi-Res": "#bc8cff",
-      "Downloaded": "#3fb950",
-      "Queued": "#58a6ff",
-      "Pending": "#d29922",
-      "Not Found": "#f85149"
+    const STAGES = [
+      {
+        id: 'music_csv',
+        num: 'Stage 1',
+        title: 'Scan & Merge CSV',
+        desc: 'Scan music directories and merge updated formats/bitrates into extracted_songs.csv.',
+        opts: []
+      },
+      {
+        id: 'clean_metadata',
+        num: 'Stage 2',
+        title: 'Clean Metadata',
+        desc: 'Normalize tags and enrich missing artist/album info via iTunes Search API.',
+        opts: ['limit', 'dryRun']
+      },
+      {
+        id: 'slskd',
+        num: 'Stage 3',
+        title: 'Soulseek Primary',
+        desc: 'Search Soulseek peers via slskd and download lossless FLAC/Hi-Res upgrades.',
+        opts: ['limit', 'dryRun', 'allowLossy', 'retryNotFound']
+      },
+      {
+        id: 'hybrid',
+        num: 'Stage 4',
+        title: 'Telegram Fallback',
+        desc: 'Search Telegram channels/bots for tracks still missing after Soulseek.',
+        opts: ['limit', 'dryRun', 'retryNotFound']
+      },
+      {
+        id: 'sync_status',
+        num: 'Stage 5',
+        title: 'Sync CSV Status',
+        desc: 'Reconcile extracted_songs.csv Status column against local Songs/ files.',
+        opts: []
+      }
+    ];
+
+    const VIEW_META = {
+      overview: ['Overview', 'Library health, quick actions, and live pipeline status'],
+      transfers: ['Live Transfers', 'Real-time Soulseek download queue and peer transfer speeds'],
+      runner: ['Pipeline Runner', '5-stage workflow runner with live SSE terminal streaming'],
+      library: ['Library Explorer', 'Search and filter tracks from extracted_songs.csv']
     };
 
-    let activeStatusFilter = "all";
-    let wasRunning = false;
+    let selectedStage = 'slskd';
+    let slskdOnline = false;
+    let sseSource = null;
+    let lastLogSeq = 0;
+    let libTimer = null;
 
-    async function fetchStats() {
-      const res = await fetch("/api/stats");
-      const data = await res.json();
-      const sc = data.statusCounts || {};
-      const hiRes = sc["Hi-Res"] || 0;
-      const downloaded = sc["Downloaded"] || 0;
-      const pending = sc["Pending"] || 0;
-      const notFound = sc["Not Found"] || 0;
-
-      document.getElementById("kpiTotal").textContent = data.total.toLocaleString();
-      document.getElementById("kpiReady").textContent = (hiRes + downloaded).toLocaleString();
-      document.getElementById("kpiReadySub").textContent = `${hiRes} Hi-Res + ${downloaded} Downloaded`;
-      document.getElementById("kpiPending").textContent = pending.toLocaleString();
-      document.getElementById("kpiNotFound").textContent = notFound.toLocaleString();
-
-      renderDonut(sc, data.total);
-      renderFormatBars(data.formatCounts || {}, data.total);
+    function esc(str) {
+      return String(str ?? '').replace(/[&<>"']/g, s => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[s]));
     }
 
-    function renderDonut(counts, total) {
-      const svg = document.getElementById("donutSvg");
-      const legend = document.getElementById("donutLegend");
-      svg.innerHTML = "";
-      legend.innerHTML = "";
-      const entries = Object.entries(counts).filter(([, v]) => v > 0);
-      if (!total || !entries.length) return;
+    function fmtSpeed(bytesPerSec) {
+      const b = Number(bytesPerSec) || 0;
+      if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(2) + ' MB/s';
+      return Math.round(b / 1024) + ' KB/s';
+    }
 
-      const r = 58, cx = 80, cy = 80, circ = 2 * Math.PI * r;
-      let offset = 0;
-
-      entries.forEach(([label, val]) => {
-        const frac = val / total;
-        const dash = frac * circ;
-        const color = STATUS_COLORS[label] || "#8b949e";
-        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-        circle.setAttribute("cx", cx);
-        circle.setAttribute("cy", cy);
-        circle.setAttribute("r", r);
-        circle.setAttribute("fill", "none");
-        circle.setAttribute("stroke", color);
-        circle.setAttribute("stroke-width", "20");
-        circle.setAttribute("stroke-dasharray", `${dash} ${circ - dash}`);
-        circle.setAttribute("stroke-dashoffset", String(-offset));
-        circle.setAttribute("transform", `rotate(-90 ${cx} ${cy})`);
-        svg.appendChild(circle);
-        offset += dash;
-
-        const item = document.createElement("div");
-        item.className = "legend-item";
-        item.innerHTML = `
-          <span class="legend-left"><i class="swatch" style="background:${color}"></i>${label}</span>
-          <span>${val.toLocaleString()} (${Math.round(frac * 100)}%)</span>
-        `;
-        legend.appendChild(item);
+    function switchView(viewId) {
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === viewId);
       });
-
-      const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
-      txt.setAttribute("x", cx);
-      txt.setAttribute("y", cy + 5);
-      txt.setAttribute("text-anchor", "middle");
-      txt.setAttribute("fill", "#e6edf3");
-      txt.setAttribute("font-size", "16");
-      txt.setAttribute("font-weight", "700");
-      txt.textContent = `${Math.round((((counts["Hi-Res"] || 0) + (counts["Downloaded"] || 0)) / total) * 100)}%`;
-      svg.appendChild(txt);
-    }
-
-    function renderFormatBars(formats, total) {
-      const wrap = document.getElementById("formatBars");
-      wrap.innerHTML = "";
-      Object.entries(formats).forEach(([fmt, count]) => {
-        const pct = total ? Math.round((count / total) * 100) : 0;
-        const row = document.createElement("div");
-        row.className = "bar-row";
-        row.innerHTML = `
-          <span>${fmt}</span>
-          <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
-          <span style="text-align:right;color:var(--muted)">${count}</span>
-        `;
-        wrap.appendChild(row);
+      document.querySelectorAll('.view').forEach(sec => {
+        sec.classList.toggle('active', sec.id === 'view-' + viewId);
       });
+      const [title, sub] = VIEW_META[viewId] || ['Dashboard', ''];
+      document.getElementById('view-heading').textContent = title;
+      document.getElementById('view-sub').textContent = sub;
+      if (viewId === 'library') loadTracks();
+      if (viewId === 'transfers') refreshTransfers();
     }
 
-    async function fetchTracks() {
-      const q = encodeURIComponent(document.getElementById("searchInput").value || "");
-      const s = encodeURIComponent(activeStatusFilter);
-      const res = await fetch(`/api/tracks?status=${s}&q=${q}&limit=150`);
-      const data = await res.json();
-      const body = document.getElementById("tracksBody");
-      body.innerHTML = "";
-      (data.tracks || []).forEach(t => {
-        const cls = t.Status === "Hi-Res" ? "tag-hires"
-          : t.Status === "Downloaded" ? "tag-downloaded"
-          : t.Status === "Queued" ? "tag-queued"
-          : t.Status === "Not Found" ? "tag-notfound"
-          : "tag-pending";
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td style="color:var(--muted)">${t.row}</td>
-          <td>${escapeHtml(t.Artist)}</td>
-          <td>${escapeHtml(t.Song)}</td>
-          <td style="color:var(--muted)">${escapeHtml(t.Album)}</td>
-          <td>${escapeHtml(t.Format)}</td>
-          <td><span class="tag ${cls}">${escapeHtml(t.Status)}</span></td>
-        `;
-        body.appendChild(tr);
-      });
-    }
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
 
-    function escapeHtml(str) {
-      return String(str || "").replace(/[&<>"']/g, c => ({
-        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
-      })[c]);
-    }
-
-    async function pollStatus() {
-      try {
-        const res = await fetch("/api/status");
-        const data = await res.json();
-        const slskd = data.slskd || {};
-        const dot = document.getElementById("slskdDot");
-        const txt = document.getElementById("slskdText");
-        dot.className = `dot ${slskd.online ? "online" : "offline"}`;
-        txt.textContent = slskd.online ? "slskd Online (5030)" : "slskd Offline";
-        if (slskd.url) document.getElementById("slskdPill").href = slskd.url;
-
-        const job = data.job || {};
-        const running = Boolean(job.running);
-        ["btnSlskd", "btnSync", "btnScan", "btnClean", "btnHybrid"].forEach(id => {
-          document.getElementById(id).disabled = running;
-        });
-        document.getElementById("btnStop").disabled = !running;
-
-        const bar = document.getElementById("jobBar");
-        bar.classList.toggle("running", running);
-        const pct = job.progress ? job.progress.pct : 0;
-        bar.style.width = `${running ? Math.max(pct, 5) : (job.exit_code === 0 ? 100 : pct)}%`;
-        document.getElementById("jobPct").textContent = `${pct}%`;
-
-        const labelEl = document.getElementById("jobLabel");
-        if (running) {
-          labelEl.innerHTML = `<span class="eq"><span></span><span></span><span></span></span> &nbsp;${escapeHtml(job.label)} — ${escapeHtml(job.progress?.detail || "Running...")}`;
-        } else if (job.label) {
-          labelEl.textContent = `${job.label} (Exited with code ${job.exit_code})`;
-        }
-
-        if (job.logs && job.logs.length) {
-          const logBox = document.getElementById("logBox");
-          const atBottom = logBox.scrollTop + logBox.clientHeight >= logBox.scrollHeight - 20;
-          logBox.textContent = job.logs.join("\n");
-          if (atBottom) logBox.scrollTop = logBox.scrollHeight;
-        }
-
-        if (wasRunning && !running) {
-          refreshAll();
-        }
-        wasRunning = running;
-      } catch (e) {}
-    }
-
-    async function runAction(action) {
-      const payload = {
-        action,
-        limit: Number(document.getElementById("limitInput").value || 0),
-        downloadDir: document.getElementById("dirInput").value || "Songs",
-        dryRun: document.getElementById("dryRunChk").checked,
-        allowLossy: document.getElementById("allowLossyChk").checked,
-        retryNotFound: document.getElementById("retryNotFoundChk").checked,
+    function renderSteppers() {
+      const makeCards = (targetId, jumpToRunner) => {
+        const el = document.getElementById(targetId);
+        el.innerHTML = STAGES.map(s => `
+          <button class="step-card ${s.id === selectedStage ? 'selected' : ''}"
+                  onclick="selectStage('${s.id}', ${jumpToRunner})">
+            <div class="step-num">${s.num}</div>
+            <div class="step-title">${esc(s.title)}</div>
+            <div class="step-desc">${esc(s.desc)}</div>
+          </button>
+        `).join('');
       };
-      const res = await fetch("/api/run", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+      makeCards('runner-stepper', false);
+      makeCards('overview-quick-actions', true);
+    }
+
+    function selectStage(stageId, jumpToRunner = false) {
+      selectedStage = stageId;
+      renderSteppers();
+      const st = STAGES.find(s => s.id === stageId) || STAGES[2];
+      document.getElementById('selected-stage-title').textContent = `${st.num}: ${st.title}`;
+      document.getElementById('selected-stage-desc').textContent = st.desc;
+      document.getElementById('wrap-limit').style.display = st.opts.includes('limit') ? 'block' : 'none';
+      document.getElementById('wrap-dry').style.display = st.opts.includes('dryRun') ? 'flex' : 'none';
+      document.getElementById('wrap-lossy').style.display = st.opts.includes('allowLossy') ? 'flex' : 'none';
+      document.getElementById('wrap-retry').style.display = st.opts.includes('retryNotFound') ? 'flex' : 'none';
+      if (jumpToRunner) switchView('runner');
+    }
+
+    async function loadStats() {
+      try {
+        const res = await fetch('/api/stats');
+        const data = await res.json();
+        const sc = data.statusCounts || {};
+        document.getElementById('kpi-total').textContent = data.total ?? 0;
+        document.getElementById('nav-total-badge').textContent = data.total ?? 0;
+        document.getElementById('kpi-hires').textContent = sc['Hi-Res'] || 0;
+        document.getElementById('kpi-downloaded').textContent = sc['Downloaded'] || 0;
+        document.getElementById('kpi-pending').textContent = sc['Pending'] || 0;
+        document.getElementById('kpi-notfound').textContent = sc['Not Found'] || 0;
+      } catch (_) {}
+    }
+
+    function appendLogs(lines) {
+      if (!lines || !lines.length) return;
+      const box = document.getElementById('console-logs');
+      const frag = document.createDocumentFragment();
+      for (const line of lines) {
+        const div = document.createElement('div');
+        let cls = 'log-line';
+        if (line.startsWith('$ ')) cls += ' cmd';
+        else if (line.startsWith('[DONE]')) cls += ' done';
+        else if (line.includes('ERROR') || line.startsWith('[STOP]')) cls += ' err';
+        div.className = cls;
+        div.textContent = line;
+        frag.appendChild(div);
+      }
+      box.appendChild(frag);
+      if (document.getElementById('auto-scroll').checked) {
+        box.scrollTop = box.scrollHeight;
+      }
+    }
+
+    function applyJobState(job, replaceAllLogs = false) {
+      if (!job) return;
+      const running = Boolean(job.running);
+      document.getElementById('run-btn').disabled = running;
+      document.getElementById('stop-btn').disabled = !running;
+
+      const dot = document.getElementById('job-dot');
+      const pillText = document.getElementById('job-pill-text');
+      const navBadge = document.getElementById('nav-job-badge');
+
+      if (running) {
+        dot.className = 'dot ok pulse';
+        pillText.textContent = `Running: ${job.label || job.action}`;
+        navBadge.textContent = 'Live';
+        navBadge.className = 'nav-badge live';
+      } else {
+        dot.className = 'dot';
+        pillText.textContent = job.exit_code === 0 ? 'Job: Completed' : (job.exit_code !== null ? `Job: Exit ${job.exit_code}` : 'Job: Idle');
+        navBadge.textContent = 'Idle';
+        navBadge.className = 'nav-badge';
+      }
+
+      const prog = job.progress || {};
+      const pct = Math.max(0, Math.min(100, Number(prog.pct) || 0));
+      document.getElementById('prog-label').textContent = job.label || 'Ready';
+      document.getElementById('prog-pct').textContent = `${pct}%`;
+      document.getElementById('prog-fill').style.width = `${pct}%`;
+      document.getElementById('prog-detail').textContent = prog.detail || (running ? 'Working...' : 'Idle');
+
+      if (replaceAllLogs) {
+        document.getElementById('console-logs').innerHTML = '';
+        appendLogs(job.logs || []);
+      } else if (job.newLogs && job.newLogs.length) {
+        appendLogs(job.newLogs.map(x => x.text));
+      }
+      if (typeof job.logSeq === 'number') lastLogSeq = job.logSeq;
+      if (!running && job.exit_code !== null) loadStats();
+    }
+
+    function applySlskdState(slskd, transferData) {
+      slskdOnline = Boolean(slskd && slskd.online);
+      const dot = document.getElementById('slskd-dot');
+      const lbl = document.getElementById('slskd-label');
+      const btn = document.getElementById('slskd-toggle-btn');
+
+      dot.className = slskdOnline ? 'dot ok' : 'dot err';
+      lbl.textContent = slskdOnline ? 'slskd: Online' : 'slskd: Offline';
+      btn.textContent = slskdOnline ? 'Stop slskd' : 'Start slskd';
+      btn.className = slskdOnline ? 'btn btn-danger' : 'btn btn-primary';
+
+      if (!transferData) return;
+      const sum = transferData.summary || {};
+      document.getElementById('tr-active').textContent = sum.active || 0;
+      document.getElementById('tr-queued').textContent = sum.queued || 0;
+      document.getElementById('tr-completed').textContent = sum.completed || 0;
+      document.getElementById('tr-speed').textContent = fmtSpeed(sum.totalSpeedBytes || 0);
+
+      const badge = document.getElementById('nav-transfer-badge');
+      badge.textContent = sum.active || 0;
+      badge.className = (sum.active || 0) > 0 ? 'nav-badge live' : 'nav-badge';
+
+      const tbody = document.getElementById('transfers-tbody');
+      const rows = transferData.transfers || [];
+      if (!rows.length) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color:var(--muted)">${slskdOnline ? 'No active or queued Soulseek transfers.' : 'slskd is offline. Click "Start slskd" in the top bar.'}</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = rows.map(t => `
+        <tr>
+          <td title="${esc(t.filename)}">${esc(t.shortName || t.filename)}</td>
+          <td>${esc(t.username)}</td>
+          <td><span class="tag">${esc(t.state)}</span></td>
+          <td>${t.percentComplete}%</td>
+          <td>${fmtSpeed(t.averageSpeed)}</td>
+          <td><button class="btn btn-danger" style="padding:3px 9px;font-size:11.5px" onclick="cancelTransfer('${esc(t.username)}','${esc(t.id)}')">Cancel</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function connectSSE() {
+      if (sseSource) sseSource.close();
+      const dot = document.getElementById('sse-dot');
+      const lbl = document.getElementById('sse-label');
+
+      sseSource = new EventSource(`/api/stream?after=${lastLogSeq}`);
+      sseSource.addEventListener('open', () => {
+        dot.className = 'dot ok pulse';
+        lbl.textContent = 'SSE Live';
+      });
+      sseSource.addEventListener('snapshot', e => {
+        const d = JSON.parse(e.data);
+        applyJobState(d.job, lastLogSeq === 0);
+        applySlskdState(d.slskd, d.transfers);
+      });
+      sseSource.addEventListener('job', e => {
+        applyJobState(JSON.parse(e.data), false);
+      });
+      sseSource.addEventListener('transfers', e => {
+        const d = JSON.parse(e.data);
+        applySlskdState(d.slskd, d.transfers);
+      });
+      sseSource.onerror = () => {
+        dot.className = 'dot warn';
+        lbl.textContent = 'SSE Reconnecting...';
+      };
+    }
+
+    async function toggleSlskd() {
+      const btn = document.getElementById('slskd-toggle-btn');
+      btn.disabled = true;
+      try {
+        const endpoint = slskdOnline ? '/api/slskd/stop' : '/api/slskd/start';
+        const res = await fetch(endpoint, { method: 'POST' });
+        const data = await res.json();
+        applySlskdState(data.slskd, null);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function refreshTransfers() {
+      const res = await fetch('/api/slskd/transfers');
+      const data = await res.json();
+      applySlskdState({ online: data.online }, data);
+    }
+
+    async function cancelTransfer(username, id) {
+      await fetch(`/api/slskd/transfers/${encodeURIComponent(username)}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      refreshTransfers();
+    }
+
+    async function runSelectedStage() {
+      const payload = {
+        action: selectedStage,
+        downloadDir: document.getElementById('opt-dir').value.trim() || 'Songs',
+        limit: Number(document.getElementById('opt-limit').value) || 0,
+        dryRun: document.getElementById('opt-dry').checked,
+        allowLossy: document.getElementById('opt-lossy').checked,
+        retryNotFound: document.getElementById('opt-retry').checked
+      };
+      const res = await fetch('/api/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
       });
       if (!res.ok) {
-        const err = await res.json();
-        alert(err.message || err.error || "Failed to start job");
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || err.message || 'Failed to start job');
       }
-      pollStatus();
     }
 
-    async function stopAction() {
-      await fetch("/api/stop", { method: "POST" });
-      pollStatus();
+    async function stopJob() {
+      await fetch('/api/stop', { method: 'POST' });
     }
 
-    document.querySelectorAll("#statusPills .pill-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        document.querySelectorAll("#statusPills .pill-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        activeStatusFilter = btn.dataset.status;
-        fetchTracks();
-      });
-    });
-
-    let searchTimer = null;
-    document.getElementById("searchInput").addEventListener("input", () => {
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(fetchTracks, 180);
-    });
-
-    function refreshAll() {
-      fetchStats();
-      fetchTracks();
-      pollStatus();
+    function clearConsole() {
+      document.getElementById('console-logs').innerHTML = '';
     }
 
-    refreshAll();
-    setInterval(pollStatus, 1000);
+    function copyLogs() {
+      const text = document.getElementById('console-logs').innerText;
+      navigator.clipboard.writeText(text);
+    }
+
+    function statusTagClass(st) {
+      const s = (st || '').toLowerCase();
+      if (s === 'hi-res') return 'tag hires';
+      if (s === 'downloaded') return 'tag downloaded';
+      if (s === 'not found') return 'tag notfound';
+      return 'tag pending';
+    }
+
+    function debouncedLoadTracks() {
+      clearTimeout(libTimer);
+      libTimer = setTimeout(loadTracks, 220);
+    }
+
+    async function loadTracks() {
+      const q = encodeURIComponent(document.getElementById('lib-search').value.trim());
+      const status = encodeURIComponent(document.getElementById('lib-status').value);
+      const res = await fetch(`/api/tracks?status=${status}&q=${q}&limit=150`);
+      const data = await res.json();
+      const tbody = document.getElementById('library-tbody');
+      const rows = data.tracks || [];
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="color:var(--muted)">No matching tracks found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(t => `
+        <tr>
+          <td style="color:var(--muted)">${t.row}</td>
+          <td>${esc(t.Artist)}</td>
+          <td>${esc(t.Song)}</td>
+          <td style="color:var(--muted)">${esc(t.Album)}</td>
+          <td>${esc(t.Format)}</td>
+          <td style="color:var(--muted)">${esc(t.Bitrate)} ${esc(t['Sample Rate'])}</td>
+          <td><span class="${statusTagClass(t.Status)}">${esc(t.Status)}</span></td>
+        </tr>
+      `).join('');
+    }
+
+    renderSteppers();
+    selectStage('slskd', false);
+    loadStats();
+    connectSSE();
   </script>
 </body>
 </html>
