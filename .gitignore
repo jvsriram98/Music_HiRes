@@ -34,3 +34,6 @@ DECISIONS.md
 TASKS.md
 HANDOFF.md
 RULES.md
+
+# Frontend dependencies
+frontend/node_modules/

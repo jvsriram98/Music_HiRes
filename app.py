@@ -18,6 +18,7 @@ import requests
 import uvicorn
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from music_utils import load_dotenv
@@ -28,12 +29,17 @@ load_dotenv()
 BASE_DIR = Path(__file__).resolve().parent
 CSV_PATH = BASE_DIR / 'extracted_songs.csv'
 DASHBOARD_HTML = BASE_DIR / 'dashboard.html'
+FRONTEND_DIST = BASE_DIR / 'frontend' / 'dist'
+FRONTEND_INDEX = FRONTEND_DIST / 'index.html'
 WALKTHROUGH_HTML = BASE_DIR / 'ui_walkthrough.html'
 SLSKD_APP_DIR = BASE_DIR / 'slskd'
 SLSKD_EXE = SLSKD_APP_DIR / 'slskd.exe'
 SLSKD_CONFIG = SLSKD_APP_DIR / 'config' / 'slskd.yml'
 
 app = FastAPI(title='Music_HiRes Dashboard API', version='2.0.0')
+
+if (FRONTEND_DIST / 'assets').exists():
+    app.mount('/assets', StaticFiles(directory=str(FRONTEND_DIST / 'assets')), name='assets')
 
 JOB_LOCK = threading.Lock()
 JOB_STATE = {
@@ -494,6 +500,8 @@ def get_job_snapshot(after_seq=0):
 
 @app.get('/')
 def serve_dashboard():
+    if FRONTEND_INDEX.exists():
+        return FileResponse(FRONTEND_INDEX, media_type='text/html')
     if not DASHBOARD_HTML.exists():
         raise HTTPException(status_code=404, detail='dashboard.html not found')
     return FileResponse(DASHBOARD_HTML, media_type='text/html')
