@@ -9,22 +9,21 @@ from pathlib import Path
 
 import requests
 
-HIRES_FORMATS = {'FLAC', 'WAV', 'ALAC', 'AIFF', 'DSD', 'DSF', 'DFF'}
-LOSSLESS_EXTENSIONS = {'.flac', '.wav', '.alac', '.aiff', '.dsf', '.dff'}
+from music_utils import (
+    LOSSLESS_EXTENSIONS,
+    clean_search_term,
+    has_indexed_lossless,
+    index_existing_lossless,
+    is_hires_format,
+    load_dotenv,
+    load_not_found_rows,
+    normalize,
+    render_progress,
+    save_not_found_rows,
+    sync_extracted_csv_statuses,
+)
+
 LOSSY_EXTENSIONS = {'.mp3', '.m4a', '.ogg'}
-
-
-def load_dotenv(env_path='.env'):
-    path = Path(env_path)
-    if not path.exists():
-        return
-    for raw_line in path.read_text(encoding='utf-8').splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith('#') or '=' not in line:
-            continue
-        key, value = line.split('=', 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
-
 
 load_dotenv()
 
@@ -35,101 +34,50 @@ logging.basicConfig(
 )
 
 
-def clean_search_term(text):
-    if not text:
-        return ''
-    cleaned = str(text)
-    cleaned = re.sub(r'https?://\S+|www\.\S+', '', cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r'\[[^\]]*\]', '', cleaned)
-    cleaned = re.sub(r'\((?:feat\.?|ft\.?|original mix|remix|radio edit|explicit|clean)[^)]*\)', '', cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r'\b\S+\.(com|pk|org|net|in|co|ru|eu|to)\b', '', cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r'^\d{1,3}\s*[-._]\s*', '', cleaned)
-    cleaned = re.sub(r'\s+', ' ', cleaned)
-    return cleaned.strip(' -_')
-
-
-def normalize(text):
-    return re.sub(r'[^a-z0-9]+', '', str(text or '').lower())
-
-
-def is_hires_format(fmt):
-    return str(fmt).strip().upper() in HIRES_FORMATS
-
-
-def find_existing_lossless(download_dir, artist, song):
-    norm_song = normalize(clean_search_term(song)) or normalize(song)
-    norm_artist = normalize(clean_search_term(artist))
-    if norm_artist.isdigit():
-        norm_artist = ''
-    if not norm_song or not Path(download_dir).exists():
-        return None
-    for path in Path(download_dir).rglob('*'):
-        if not path.is_file() or path.suffix.lower() not in LOSSLESS_EXTENSIONS:
-            continue
-        norm_name = normalize(path.stem)
-        if norm_song in norm_name and (not norm_artist or norm_artist in norm_name or norm_name.startswith(norm_song)):
-            return path
-    return None
-
-
-def load_not_found_rows(not_found_path):
-    existing = {}
-    path = Path(not_found_path)
-    if not path.exists():
-        return existing
-    with open(path, 'r', encoding='utf-8') as f:
-        for row in csv.DictReader(f):
-            artist = (row.get('Artist') or '').strip()
-            song = (row.get('Song') or '').strip()
-            key = (normalize(artist), normalize(song))
-            if key[1]:
-                existing[key] = {
-                    'Artist': artist,
-                    'Song': song,
-                    'Album': (row.get('Album') or '').strip(),
-                    'Format': (row.get('Format') or '').strip(),
-                }
-    return existing
-
-
-def save_not_found_rows(not_found_path, existing_rows, new_rows):
-    merged = dict(existing_rows)
-    for row in new_rows:
-        key = (normalize(row.get('Artist', '')), normalize(row.get('Song', '')))
-        if key[1]:
-            merged[key] = row
-    with open(not_found_path, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=['Artist', 'Song', 'Album', 'Format'])
-        writer.writeheader()
-        writer.writerows(merged.values())
-
-
 def load_candidates(csv_path, download_dir, not_found_keys):
     pending = []
     skipped_hires = 0
     skipped_existing = 0
     skipped_not_found = 0
+    status_by_key = {}
+
+    print(f'Scanning {download_dir} for existing lossless files...', flush=True)
+    lossless_index = index_existing_lossless(download_dir)
+    print(f'Indexed {len(lossless_index)} local lossless files. Filtering {csv_path}...', flush=True)
 
     with open(csv_path, 'r', encoding='utf-8') as f:
-        for row in csv.DictReader(f):
-            artist = (row.get('Artist') or '').strip()
-            song = (row.get('Song') or '').strip()
-            album = (row.get('Album') or '').strip()
-            fmt = (row.get('Format') or '').strip()
-            if not song:
-                continue
-            if is_hires_format(fmt):
-                skipped_hires += 1
-                continue
-            if (normalize(artist), normalize(song)) in not_found_keys:
-                skipped_not_found += 1
-                continue
-            if find_existing_lossless(download_dir, artist, song):
-                skipped_existing += 1
-                continue
-            pending.append({'Artist': artist, 'Song': song, 'Album': album, 'Format': fmt})
+        rows = list(csv.DictReader(f))
 
-    return pending, skipped_hires, skipped_existing, skipped_not_found
+    total_rows = len(rows)
+    for idx, row in enumerate(rows, 1):
+        if idx == 1 or idx % 50 == 0 or idx == total_rows:
+            render_progress(idx, total_rows, detail='Checking CSV tracks...')
+        artist = (row.get('Artist') or '').strip()
+        song = (row.get('Song') or '').strip()
+        album = (row.get('Album') or '').strip()
+        fmt = (row.get('Format') or '').strip()
+        if not song:
+            continue
+        key = (normalize(artist), normalize(song))
+        if is_hires_format(fmt):
+            skipped_hires += 1
+            status_by_key[key] = 'Hi-Res'
+            continue
+        if key in not_found_keys:
+            skipped_not_found += 1
+            status_by_key[key] = 'Not Found'
+            continue
+        if has_indexed_lossless(lossless_index, artist, song):
+            skipped_existing += 1
+            status_by_key[key] = 'Downloaded'
+            continue
+        status_by_key[key] = 'Pending'
+        pending.append({'Artist': artist, 'Song': song, 'Album': album, 'Format': fmt})
+
+    if total_rows:
+        print()
+
+    return pending, skipped_hires, skipped_existing, skipped_not_found, status_by_key
 
 
 def make_session(base_url, api_key, username, password):
@@ -209,6 +157,30 @@ def strip_parens(text):
     return re.sub(r'\([^)]*\)', '', str(text or '')).strip(' -_')
 
 
+def delete_search(session, base_url, search_id):
+    """Best-effort stop/delete of a slskd search so search slots don't fill up."""
+    if not search_id:
+        return
+    try:
+        session.delete(f'{base_url}/api/v0/searches/{search_id}', timeout=10)
+    except requests.RequestException:
+        pass
+
+
+def cleanup_searches(session, base_url):
+    """Delete existing searches in slskd to prevent 409 Conflict from search limits."""
+    try:
+        resp = session.get(f'{base_url}/api/v0/searches', timeout=10)
+        resp.raise_for_status()
+        searches = resp.json() or []
+        if searches:
+            print(f'[SLSKD] Cleaning up {len(searches)} stored searches...', flush=True)
+            for item in searches:
+                delete_search(session, base_url, item.get('id'))
+    except requests.RequestException:
+        pass
+
+
 def search_and_queue(session, base_url, artist, song, search_wait=12, allow_lossy=False):
     clean_artist = clean_artist_for_search(artist)
     clean_song = strip_parens(clean_search_term(song)) or clean_search_term(song)
@@ -226,7 +198,8 @@ def search_and_queue(session, base_url, artist, song, search_wait=12, allow_loss
             )
             if resp.status_code == 409:
                 wait_s = 10 * (attempt + 1)
-                print(f'[SLSKD] 409 Conflict (search busy), waiting {wait_s}s and retrying...', flush=True)
+                print(f'[SLSKD] 409 Conflict (search limit/busy), cleaning searches & waiting {wait_s}s...', flush=True)
+                cleanup_searches(session, base_url)
                 time.sleep(wait_s)
                 continue
             resp.raise_for_status()
@@ -237,18 +210,28 @@ def search_and_queue(session, base_url, artist, song, search_wait=12, allow_loss
             raise requests.HTTPError('409 Conflict persisted after retries')
 
         responses = []
-        for sec in range(search_wait):
-            time.sleep(1)
-            res = session.get(
-                f'{base_url}/api/v0/searches/{search_id}',
-                params={'includeResponses': 'true'},
-                timeout=15,
-            )
-            res.raise_for_status()
-            data = res.json()
-            responses = data.get('responses', [])
-            if data.get('state') == 'Completed' and sec >= 4:
-                break
+        try:
+            for sec in range(search_wait):
+                time.sleep(1)
+                res = session.get(
+                    f'{base_url}/api/v0/searches/{search_id}',
+                    params={'includeResponses': 'true'},
+                    timeout=15,
+                )
+                res.raise_for_status()
+                data = res.json()
+                responses = data.get('responses', [])
+                render_progress(
+                    sec + 1,
+                    search_wait,
+                    width=20,
+                    detail=f'Waiting for peers ({len(responses)} peers)...',
+                )
+                if data.get('state') == 'Completed' and sec >= 4:
+                    break
+            print()
+        finally:
+            delete_search(session, base_url, search_id)
 
         total_files = sum(len(p.get('files', [])) for p in responses)
         print(f'[SLSKD] Received {len(responses)} peer responses ({total_files} files)', flush=True)
@@ -290,6 +273,7 @@ def parse_args():
     parser.add_argument('--limit', type=int, default=0, help='Max number of tracks to process')
     parser.add_argument('--allow-lossy', action='store_true', help='Also allow MP3/M4A if no lossless match exists')
     parser.add_argument('--dry-run', action='store_true', help='Preview queued tracks without connecting to slskd')
+    parser.add_argument('--sync-status', action='store_true', help='Update the Status column in extracted_songs.csv and exit')
     return parser.parse_args()
 
 
@@ -299,9 +283,14 @@ def main():
     existing_not_found = load_not_found_rows(args.not_found_file)
     skip_keys = set() if args.retry_not_found else set(existing_not_found.keys())
 
-    pending, skipped_hires, skipped_existing, skipped_not_found = load_candidates(
+    pending, skipped_hires, skipped_existing, skipped_not_found, status_by_key = load_candidates(
         args.csv, args.download_dir, skip_keys
     )
+    if args.sync_status or not args.dry_run:
+        sync_extracted_csv_statuses(args.csv, status_by_key)
+        if args.sync_status:
+            print(f'Synced Status column in {args.csv}.')
+            return
     if args.limit and args.limit > 0:
         pending = pending[:args.limit]
 
@@ -321,8 +310,11 @@ def main():
         return
 
     try:
+        print(f'Connecting to slskd at {base_url}...', flush=True)
         session = make_session(base_url, args.api_key, args.username, args.password)
         session.get(f'{base_url}/api/v0/application', timeout=5).raise_for_status()
+        print('Connected to slskd!', flush=True)
+        cleanup_searches(session, base_url)
     except Exception as e:
         raise SystemExit(
             f'Could not connect to slskd at {base_url} ({e}).\n'
@@ -343,9 +335,11 @@ def main():
             )
             if status == 'QUEUED':
                 queued += 1
+                status_by_key[(normalize(artist), normalize(song))] = 'Queued'
                 logging.info(f'QUEUED: {artist} - {song} -> {fname}')
             else:
                 not_found.append(track)
+                status_by_key[(normalize(artist), normalize(song))] = 'Not Found'
                 print('[MISS] No matching lossless file found on Soulseek.')
                 logging.info(f'NOT_FOUND: {artist} - {song}')
         except Exception as e:
@@ -358,6 +352,7 @@ def main():
 
     if not_found:
         save_not_found_rows(args.not_found_file, existing_not_found, not_found)
+    sync_extracted_csv_statuses(args.csv, status_by_key)
 
     print('\n' + '=' * 50)
     print('slskd run complete!')

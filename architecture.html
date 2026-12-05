@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Music_HiRes — Interactive Architecture Flowchart</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --primary: #3fb950;
+      --secondary: #d29922;
+      --purple: #bc8cff;
+      --pink: #f778ba;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      padding: 16px 24px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header h1 { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+    header h1 span.badge {
+      font-size: 11px; padding: 2px 8px; border-radius: 999px;
+      background: rgba(63, 185, 80, 0.15); color: var(--primary); border: 1px solid rgba(63, 185, 80, 0.4);
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer; transition: 0.15s;
+    }
+    button:hover { border-color: var(--accent); color: var(--accent); }
+    button.active { background: rgba(88, 166, 255, 0.15); border-color: var(--accent); color: var(--accent); }
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      min-height: 0;
+    }
+    @media (max-width: 980px) {
+      .main { grid-template-columns: 1fr; }
+      aside { border-left: none !important; border-top: 1px solid var(--border); }
+    }
+    .canvas-wrap {
+      position: relative;
+      overflow: auto;
+      padding: 28px;
+      background-image: radial-gradient(rgba(35, 140, 113, 0.14) 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    .diagram {
+      position: relative;
+      width: 1060px;
+      height: 640px;
+      margin: 0 auto;
+    }
+    svg.edges {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .edge {
+      fill: none;
+      stroke: #484f58;
+      stroke-width: 2;
+      transition: stroke 0.2s, opacity 0.2s, stroke-width 0.2s;
+    }
+    .edge.dashed { stroke-dasharray: 6 5; }
+    .edge.highlight { stroke: var(--accent); stroke-width: 2.8; }
+    .edge.highlight-primary { stroke: var(--primary); stroke-width: 2.8; }
+    .edge.highlight-secondary { stroke: var(--secondary); stroke-width: 2.8; }
+    .edge.dim { opacity: 0.16; }
+
+    .node {
+      position: absolute;
+      width: 215px;
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.2s, box-shadow 0.2s, opacity 0.2s;
+      user-select: none;
+    }
+    .node:hover { transform: translateY(-2px); border-color: var(--accent); }
+    .node.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(88, 166, 255, 0.22);
+    }
+    .node.primary { border-color: rgba(63, 185, 80, 0.55); }
+    .node.secondary { border-color: rgba(210, 153, 34, 0.55); }
+    .node.shared { border-color: rgba(188, 140, 255, 0.55); }
+    .node.data { border-style: dashed; background: #12171e; }
+    .node.dim { opacity: 0.24; }
+    .node.pulse { animation: pulse 0.9s ease-in-out infinite alternate; }
+    @keyframes pulse {
+      from { box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.25); }
+      to { box-shadow: 0 0 0 6px rgba(88, 166, 255, 0.45); }
+    }
+    .node-tag {
+      font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--muted); margin-bottom: 4px; display: flex; justify-content: space-between;
+    }
+    .node-tag .pill {
+      padding: 1px 6px; border-radius: 4px; font-weight: 600;
+    }
+    .pill-primary { background: rgba(63, 185, 80, 0.16); color: var(--primary); }
+    .pill-secondary { background: rgba(210, 153, 34, 0.16); color: var(--secondary); }
+    .pill-shared { background: rgba(188, 140, 255, 0.16); color: var(--purple); }
+    .node-title { font-size: 14px; font-weight: 600; margin-bottom: 4px; color: var(--text); }
+    .node-sub { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+
+    aside {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    aside h2 { font-size: 16px; font-weight: 600; }
+    .detail-type {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent);
+    }
+    .detail-desc { font-size: 13px; color: #c9d1d9; line-height: 1.5; }
+    .detail-section h3 {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+      color: var(--muted); margin-bottom: 6px;
+    }
+    .detail-list { list-style: none; display: flex; flex-direction: column; gap: 5px; }
+    .detail-list li {
+      font-size: 12.5px; background: var(--surface-2); padding: 6px 9px;
+      border-radius: 6px; border: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    pre.cmd {
+      background: #0b0f14; border: 1px solid var(--border); border-radius: 6px;
+      padding: 10px; font-size: 12px; overflow-x: auto; color: #79c0ff;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .legend {
+      display: flex; flex-wrap: wrap; gap: 12px; font-size: 11.5px; color: var(--muted);
+      margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border);
+    }
+    .legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Music_HiRes Architecture <span class="badge">Soulseek Primary</span></h1>
+    <div class="controls">
+      <button class="active" data-filter="all">All Nodes</button>
+      <button data-filter="primary">Soulseek Primary Path</button>
+      <button data-filter="secondary">Telegram Fallback Path</button>
+      <button data-filter="shared">Shared Utilities &amp; Tests</button>
+      <button id="traceBtn">Trace Pipeline</button>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="canvas-wrap">
+      <div class="diagram" id="diagram">
+        <svg class="edges" id="edgesSvg" viewBox="0 0 1060 640">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#6e7681" />
+            </marker>
+            <marker id="arrow-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#58a6ff" />
+            </marker>
+          </defs>
+        </svg>
+      </div>
+    </div>
+
+    <aside id="details">
+      <div class="detail-type" id="dType">Select a node</div>
+      <h2 id="dTitle">Music_HiRes Pipeline</h2>
+      <p class="detail-desc" id="dDesc">
+        Click any script, data store, or external service in the diagram to inspect its inputs, outputs, CLI commands, and role in the architecture.
+      </p>
+      <div class="detail-section" id="dInputsWrap" style="display:none;">
+        <h3>Inputs / Dependencies</h3>
+        <ul class="detail-list" id="dInputs"></ul>
+      </div>
+      <div class="detail-section" id="dOutputsWrap" style="display:none;">
+        <h3>Outputs / Side Effects</h3>
+        <ul class="detail-list" id="dOutputs"></ul>
+      </div>
+      <div class="detail-section" id="dCmdWrap" style="display:none;">
+        <h3>Example Command</h3>
+        <pre class="cmd" id="dCmd"></pre>
+      </div>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--primary)"></i>Primary Downloader</span>
+        <span><i class="dot" style="background:var(--secondary)"></i>Fallback Downloader</span>
+        <span><i class="dot" style="background:var(--purple)"></i>Shared / Tests</span>
+        <span><i class="dot" style="border:1px dashed var(--muted)"></i>Data / External</span>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const NODES = [
+      {
+        id: "organise",
+        x: 30, y: 50,
+        tag: "Stage 1",
+        title: "organise_files.py",
+        sub: "Sort multi-track folders into Artist/Album/Title",
+        group: ["all", "primary", "secondary"],
+        type: "CLI Script",
+        desc: "Walks source folders, reads embedded tags via mutagen, and moves multi-track folders into Artist/Album/Title.<ext>. Skips 0–1 track folders.",
+        inputs: ["--source directory", "--dest directory", "music_utils.clean_filename"],
+        outputs: ["Artist/Album/Title.<ext> folder tree"],
+        cmd: 'python organise_files.py --source "E:\\phone_music\\Music" --dest "D:\\Music\\Organised_music"'
+      },
+      {
+        id: "music_csv",
+        x: 290, y: 50,
+        tag: "Stage 2",
+        title: "music_csv.py",
+        sub: "Scan audio & deduplicate by highest quality",
+        group: ["all", "primary", "secondary"],
+        type: "CLI Script",
+        desc: "Recursively scans one or more music directories, reads bitrate/sample rate/tags via mutagen, and deduplicates by normalized (Artist, Song) keeping lossless/highest quality.",
+        inputs: ["--dirs Songs ...", "--merge (optional)", "music_utils.quality_rank"],
+        outputs: ["extracted_songs.csv"],
+        cmd: "python music_csv.py --dirs Songs --merge"
+      },
+      {
+        id: "clean_meta",
+        x: 550, y: 50,
+        tag: "Stage 3",
+        title: "clean_metadata.py",
+        sub: "Strip noisy tags & enrich via iTunes API",
+        group: ["all", "primary", "secondary"],
+        type: "CLI Script",
+        desc: "Cleans website tags and track prefixes on non-Hi-Res rows, queries the iTunes Search API for canonical Artist/Song/Album, and deduplicates.",
+        inputs: ["extracted_songs.csv", "iTunes Search API (HTTPS)", "music_utils.clean_search_term"],
+        outputs: ["extracted_songs.csv.bak", "Updated extracted_songs.csv"],
+        cmd: "python clean_metadata.py --dry-run --limit 10"
+      },
+      {
+        id: "csv_store",
+        x: 420, y: 215,
+        tag: "State (Gitignored)",
+        cls: "data",
+        title: "extracted_songs.csv",
+        sub: "Central track inventory & quality table",
+        group: ["all", "primary", "secondary"],
+        type: "CSV Data Store",
+        desc: "Shared state file containing Artist, Song, Album, Format, Bitrate, and Sample Rate. Downloaders skip any row already marked Hi-Res/lossless.",
+        inputs: ["Written by music_csv.py & clean_metadata.py"],
+        outputs: ["Read by slskd_downloader.py & hybrid_downloader.py"],
+        cmd: ""
+      },
+      {
+        id: "slskd_dl",
+        x: 160, y: 365,
+        tag: "Stage 4",
+        pill: ["Primary", "pill-primary"],
+        cls: "primary",
+        title: "slskd_downloader.py",
+        sub: "Soulseek FLAC search & queue via slskd API",
+        group: ["all", "primary"],
+        type: "Primary Downloader",
+        desc: "Queries a local slskd daemon over REST API, scores peer results (lossless + sample rate + queue/upload speed), and queues downloads. Logs misses to not_found_songs.csv.",
+        inputs: ["extracted_songs.csv", ".env (SLSKD_URL/API_KEY)", "slskd REST API (localhost:5030)"],
+        outputs: ["Queued Soulseek FLACs", "slskd_download_log.txt", "not_found_songs.csv"],
+        cmd: "python slskd_downloader.py --download-dir Songs --limit 50"
+      },
+      {
+        id: "hybrid_dl",
+        x: 680, y: 365,
+        tag: "Stage 5",
+        pill: ["Fallback", "pill-secondary"],
+        cls: "secondary",
+        title: "hybrid_downloader.py",
+        sub: "Telegram Deezload bot/channel & legacy mode",
+        group: ["all", "secondary"],
+        type: "Secondary / Fallback Downloader",
+        desc: "Secondary downloader using Telethon (@DeezLoadApp inline search + @deezload2bot, channel search, or legacy songs_list.csv + NaaSongs) for tracks missed on Soulseek.",
+        inputs: ["extracted_songs.csv", ".env (TELEGRAM_API_ID/HASH)", "music_session.session"],
+        outputs: ["Songs/*.flac", "download_log.txt", "not_found_songs.csv"],
+        cmd: "python hybrid_downloader.py --download-dir Songs --limit 50 --retry-not-found"
+      },
+      {
+        id: "not_found",
+        x: 420, y: 390,
+        tag: "State (Gitignored)",
+        cls: "data",
+        title: "not_found_songs.csv",
+        sub: "Missed tracks skipped unless --retry-not-found",
+        group: ["all", "primary", "secondary"],
+        type: "CSV Data Store",
+        desc: "Tracks that could not be found by either downloader. Both slskd_downloader.py and hybrid_downloader.py merge into this file without overwriting prior entries.",
+        inputs: ["Updated by slskd_downloader.py & hybrid_downloader.py"],
+        outputs: ["Read on subsequent runs to avoid redundant searches"],
+        cmd: ""
+      },
+      {
+        id: "songs_dir",
+        x: 420, y: 525,
+        tag: "Output (Gitignored)",
+        cls: "data",
+        title: "Songs/ Library",
+        sub: "Local FLAC / Hi-Res audio files",
+        group: ["all", "primary", "secondary"],
+        type: "Media Directory",
+        desc: "Local folder checked by find_existing_lossless() before downloading so existing lossless tracks are never re-downloaded.",
+        inputs: ["Downloaded FLACs from Soulseek / Telegram"],
+        outputs: ["Re-audited by music_csv.py --merge"],
+        cmd: ""
+      },
+      {
+        id: "music_utils",
+        x: 810, y: 50,
+        tag: "Core Module",
+        pill: ["Shared", "pill-shared"],
+        cls: "shared",
+        title: "music_utils.py",
+        sub: "Normalization, quality_rank, .env & CSV helpers",
+        group: ["all", "shared", "primary", "secondary"],
+        type: "Shared Library",
+        desc: "Single source of truth for HIRES_FORMATS, LOSSLESS_EXTENSIONS, load_dotenv, clean_filename, clean_search_term, normalize, quality_rank, find_existing_lossless, and not_found_songs.csv I/O.",
+        inputs: ["Python stdlib (csv, os, re, pathlib)"],
+        outputs: ["Imported by all 5 CLI scripts & test_music_utils.py"],
+        cmd: ""
+      },
+      {
+        id: "tests",
+        x: 810, y: 215,
+        tag: "Verification",
+        pill: ["Tests", "pill-shared"],
+        cls: "shared",
+        title: "test_music_utils.py",
+        sub: "Unit tests for matching, ranking & CSV I/O",
+        group: ["all", "shared"],
+        type: "Unit Test Suite",
+        desc: "Verifies filename sanitization, search term cleaning, quality ranking, local lossless detection, and not_found_songs.csv round-tripping.",
+        inputs: ["music_utils.py"],
+        outputs: ["6 unittest cases"],
+        cmd: "python -m unittest test_music_utils.py -v"
+      }
+    ];
+
+    const EDGES = [
+      { from: "organise", to: "music_csv", group: ["all", "primary", "secondary"] },
+      { from: "music_csv", to: "clean_meta", group: ["all", "primary", "secondary"] },
+      { from: "music_csv", to: "csv_store", group: ["all", "primary", "secondary"] },
+      { from: "clean_meta", to: "csv_store", group: ["all", "primary", "secondary"] },
+      { from: "csv_store", to: "slskd_dl", kind: "primary", group: ["all", "primary"] },
+      { from: "csv_store", to: "hybrid_dl", kind: "secondary", dashed: true, group: ["all", "secondary"] },
+      { from: "slskd_dl", to: "not_found", kind: "primary", group: ["all", "primary"] },
+      { from: "not_found", to: "hybrid_dl", kind: "secondary", dashed: true, group: ["all", "secondary"] },
+      { from: "slskd_dl", to: "songs_dir", kind: "primary", group: ["all", "primary"] },
+      { from: "hybrid_dl", to: "songs_dir", kind: "secondary", dashed: true, group: ["all", "secondary"] },
+      { from: "music_utils", to: "tests", group: ["all", "shared"] },
+      { from: "music_utils", to: "clean_meta", dashed: true, group: ["all", "shared"] },
+      { from: "music_utils", to: "hybrid_dl", dashed: true, group: ["all", "shared"] },
+      { from: "music_utils", to: "slskd_dl", dashed: true, group: ["all", "shared"] }
+    ];
+
+    const diagram = document.getElementById("diagram");
+    const svg = document.getElementById("edgesSvg");
+    const nodeMap = Object.fromEntries(NODES.map(n => [n.id, n]));
+    const nodeEls = {};
+    const edgeEls = [];
+
+    function centerOf(n) {
+      return { x: n.x + 107.5, y: n.y + 42 };
+    }
+
+    EDGES.forEach(e => {
+      const a = centerOf(nodeMap[e.from]);
+      const b = centerOf(nodeMap[e.to]);
+      const midY = (a.y + b.y) / 2;
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      const d = Math.abs(a.y - b.y) < 30
+        ? `M ${a.x} ${a.y} L ${b.x} ${b.y}`
+        : `M ${a.x} ${a.y} C ${a.x} ${midY}, ${b.x} ${midY}, ${b.x} ${b.y}`;
+      path.setAttribute("d", d);
+      path.setAttribute("class", `edge${e.dashed ? " dashed" : ""}`);
+      path.setAttribute("marker-end", "url(#arrow)");
+      svg.appendChild(path);
+      edgeEls.push({ edge: e, el: path });
+    });
+
+    NODES.forEach(n => {
+      const el = document.createElement("div");
+      el.className = `node ${n.cls || ""}`;
+      el.style.left = `${n.x}px`;
+      el.style.top = `${n.y}px`;
+      el.innerHTML = `
+        <div class="node-tag">
+          <span>${n.tag}</span>
+          ${n.pill ? `<span class="pill ${n.pill[1]}">${n.pill[0]}</span>` : ""}
+        </div>
+        <div class="node-title">${n.title}</div>
+        <div class="node-sub">${n.sub}</div>
+      `;
+      el.addEventListener("click", () => selectNode(n.id));
+      diagram.appendChild(el);
+      nodeEls[n.id] = el;
+    });
+
+    function selectNode(id) {
+      const n = nodeMap[id];
+      Object.values(nodeEls).forEach(el => el.classList.remove("selected"));
+      nodeEls[id].classList.add("selected");
+
+      edgeEls.forEach(({ edge, el }) => {
+        el.classList.remove("highlight", "highlight-primary", "highlight-secondary");
+        el.setAttribute("marker-end", "url(#arrow)");
+        if (edge.from === id || edge.to === id) {
+          const cls = edge.kind === "primary" ? "highlight-primary"
+            : edge.kind === "secondary" ? "highlight-secondary" : "highlight";
+          el.classList.add(cls);
+          el.setAttribute("marker-end", "url(#arrow-accent)");
+        }
+      });
+
+      document.getElementById("dType").textContent = n.type;
+      document.getElementById("dTitle").textContent = n.title;
+      document.getElementById("dDesc").textContent = n.desc;
+
+      const fillList = (wrapId, listId, items) => {
+        const wrap = document.getElementById(wrapId);
+        const list = document.getElementById(listId);
+        list.innerHTML = "";
+        if (items && items.length) {
+          wrap.style.display = "block";
+          items.forEach(item => {
+            const li = document.createElement("li");
+            li.textContent = item;
+            list.appendChild(li);
+          });
+        } else {
+          wrap.style.display = "none";
+        }
+      };
+
+      fillList("dInputsWrap", "dInputs", n.inputs);
+      fillList("dOutputsWrap", "dOutputs", n.outputs);
+
+      const cmdWrap = document.getElementById("dCmdWrap");
+      if (n.cmd) {
+        cmdWrap.style.display = "block";
+        document.getElementById("dCmd").textContent = n.cmd;
+      } else {
+        cmdWrap.style.display = "none";
+      }
+    }
+
+    document.querySelectorAll(".controls button[data-filter]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".controls button[data-filter]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        const filter = btn.dataset.filter;
+        NODES.forEach(n => {
+          nodeEls[n.id].classList.toggle("dim", filter !== "all" && !n.group.includes(filter));
+        });
+        edgeEls.forEach(({ edge, el }) => {
+          el.classList.toggle("dim", filter !== "all" && !edge.group.includes(filter));
+        });
+      });
+    });
+
+    const traceOrder = ["organise", "music_csv", "clean_meta", "csv_store", "slskd_dl", "not_found", "hybrid_dl", "songs_dir"];
+    let tracing = false;
+    document.getElementById("traceBtn").addEventListener("click", async () => {
+      if (tracing) return;
+      tracing = true;
+      for (const id of traceOrder) {
+        Object.values(nodeEls).forEach(el => el.classList.remove("pulse"));
+        nodeEls[id].classList.add("pulse");
+        selectNode(id);
+        await new Promise(r => setTimeout(r, 950));
+      }
+      Object.values(nodeEls).forEach(el => el.classList.remove("pulse"));
+      tracing = false;
+    });
+
+    selectNode("slskd_dl");
+  </script>
+</body>
+</html>

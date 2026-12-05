@@ -1,16 +1,13 @@
-import os
+import argparse
 import shutil
 from pathlib import Path
 import mutagen
-import re
+
+from music_utils import clean_filename
 
 
 def clean_name(text):
-    if not text:
-        return "Unknown"
-    # Remove special characters that break Windows file paths
-    text = re.sub(r'[\\/*?:"<>|]', "", str(text))
-    return text.strip()
+    return clean_filename(text, default='Unknown')
 
 
 def organize_all_music(source_dir, dest_dir):
@@ -72,7 +69,23 @@ def organize_all_music(source_dir, dest_dir):
     print(f"Single/Alone Folders Skipped: {folders_skipped}")
 
 
-# CHANGE THESE PATHS
-# source = The messy folder with random names
-# dest = The new folder where you want the clean Artist/Album structure to be built
-organize_all_music(r'E:\phone_music\Music', r'D:\Music\Organised_music')
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description='Organize multi-track music folders into Artist/Album/Title.<ext>.'
+    )
+    parser.add_argument(
+        '--source',
+        default=r'E:\phone_music\Music',
+        help=r'Source directory to scan (default: E:\phone_music\Music)',
+    )
+    parser.add_argument(
+        '--dest',
+        default=r'D:\Music\Organised_music',
+        help=r'Destination directory for organized files (default: D:\Music\Organised_music)',
+    )
+    return parser.parse_args()
+
+
+if __name__ == '__main__':
+    args = parse_args()
+    organize_all_music(args.source, args.dest)

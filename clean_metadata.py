@@ -7,43 +7,22 @@ from pathlib import Path
 
 import requests
 
+from music_utils import CSV_FIELDNAMES, clean_search_term, normalize, quality_rank
+
 ITUNES_SEARCH_URL = 'https://itunes.apple.com/search'
-HIRES_FORMATS = {'FLAC', 'WAV', 'ALAC', 'AIFF', 'DSD', 'DSF', 'DFF'}
 
 
 def clean_text(text):
     """Strip website tags, leading track numbers, and noisy suffixes."""
-    if not text:
-        return ''
-    cleaned = str(text)
-    cleaned = re.sub(r'https?://\S+|www\.\S+|http[a-z0-9.-]+\.[a-z]{2,}\S*', '', cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r'\[[^\]]*\]', '', cleaned)
-    cleaned = re.sub(r'\b\S+\.(com|pk|org|net|in|co|ru|eu|to)\b', '', cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r'^\d{1,3}\s*[-._]\s*', '', cleaned)
-    cleaned = re.sub(r'\s+', ' ', cleaned)
-    return cleaned.strip(' -_')
+    return clean_search_term(text, strip_release_tags=False)
 
 
 def strip_paren_tags(text):
     return re.sub(r'\([^)]*\)', '', text or '').strip(' -_')
 
 
-def normalize(text):
-    return re.sub(r'[^a-z0-9]+', '', str(text or '').lower())
-
-
 def is_placeholder_row(artist, song):
     return normalize(artist) == 'artist' and bool(re.match(r'^track\s*\d+$', str(song or '').strip(), re.IGNORECASE))
-
-
-def parse_numeric(value):
-    match = re.search(r'\d+', str(value or ''))
-    return int(match.group()) if match else 0
-
-
-def quality_rank(row):
-    fmt = str(row.get('Format', '')).strip().upper()
-    return (1 if fmt in HIRES_FORMATS else 0, parse_numeric(row.get('Sample Rate', 0)), parse_numeric(row.get('Bitrate', 0)))
 
 
 def query_itunes(session, term):
@@ -223,9 +202,8 @@ def clean_csv_metadata(csv_path, output_path=None, limit=0, clean_all=False, dry
         shutil.copy2(src, backup_path)
         print(f'Backup saved to: {backup_path}')
 
-    fieldnames = ['Artist', 'Song', 'Album', 'Format', 'Bitrate', 'Sample Rate']
     with open(dest, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES, extrasaction='ignore')
         writer.writeheader()
         writer.writerows(final_rows)
     print(f'Updated CSV written to: {dest}')

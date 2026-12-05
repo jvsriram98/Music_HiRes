@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Music_HiRes — UI &amp; Backend Flow Walkthrough</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --yellow: #d29922;
+      --purple: #bc8cff;
+      --red: #f85149;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    header {
+      padding: 16px 26px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { font-size: 18px; font-weight: 600; }
+    .nav-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, a.btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 7px 13px; border-radius: 7px; font-size: 12.5px; cursor: pointer;
+      text-decoration: none; display: inline-flex; align-items: center; gap: 6px;
+    }
+    button:hover, a.btn:hover { border-color: var(--accent); color: var(--accent); }
+    button.primary { background: rgba(88, 166, 255, 0.16); border-color: var(--accent); color: var(--accent); }
+
+    .container { max-width: 1260px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+
+    .stepper { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 10px; }
+    .step-pill {
+      background: var(--surface); border: 1.5px solid var(--border); border-radius: 10px;
+      padding: 11px 13px; cursor: pointer; transition: 0.15s; text-align: left;
+    }
+    .step-pill:hover { border-color: var(--accent); }
+    .step-pill.active { border-color: var(--accent); background: rgba(88, 166, 255, 0.1); }
+    .step-num { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .step-name { font-size: 13px; font-weight: 600; margin-top: 2px; color: var(--text); }
+
+    .flow-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 18px; }
+    @media (max-width: 960px) { .flow-grid { grid-template-columns: 1fr; } }
+
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 12px; color: var(--text); }
+
+    .layers { display: flex; flex-direction: column; gap: 12px; }
+    .layer {
+      border: 1.5px solid var(--border); border-radius: 10px; padding: 13px 15px;
+      background: #10151c; transition: 0.2s; position: relative;
+    }
+    .layer.lit-ui { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(88,166,255,0.16); }
+    .layer.lit-api { border-color: var(--purple); box-shadow: 0 0 0 3px rgba(188,140,255,0.16); }
+    .layer.lit-worker { border-color: var(--yellow); box-shadow: 0 0 0 3px rgba(210,153,34,0.16); }
+    .layer.lit-data { border-color: var(--green); box-shadow: 0 0 0 3px rgba(63,185,80,0.16); }
+
+    .layer-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .layer-title { font-size: 13.5px; font-weight: 600; }
+    .layer-badge { font-size: 10.5px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+    .layer-body { font-size: 12.5px; color: #c9d1d9; }
+
+    .arrow-down { text-align: center; color: var(--muted); font-size: 13px; margin: -4px 0; }
+
+    pre.code {
+      background: #090d12; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px; font-size: 12px; overflow-x: auto; color: #79c0ff;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      margin-top: 10px; white-space: pre-wrap;
+    }
+    .step-desc { font-size: 13.5px; color: #c9d1d9; margin-bottom: 12px; }
+    .kv-list { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+    .kv-list li {
+      font-size: 12.5px; background: var(--surface-2); border: 1px solid var(--border);
+      padding: 7px 10px; border-radius: 6px;
+    }
+    .kv-list code { color: var(--accent); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+
+    .sim-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Music_HiRes — UI &amp; Backend Flow Walkthrough</h1>
+    <div class="nav-btns">
+      <button onclick="prevStep()">&larr; Prev</button>
+      <button class="primary" onclick="nextStep()">Next &rarr;</button>
+      <button id="autoBtn" onclick="toggleAuto()">Auto-Play</button>
+      <a class="btn" href="/">Open Dashboard</a>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="stepper" id="stepper"></div>
+
+    <div class="flow-grid">
+      <div class="card">
+        <h2>Live Architecture Layers</h2>
+        <div class="layers">
+          <div class="layer" id="layer-ui">
+            <div class="layer-head">
+              <span class="layer-title">1. Browser UI (dashboard.html)</span>
+              <span class="layer-badge">Frontend</span>
+            </div>
+            <div class="layer-body" id="txt-ui">Renders KPIs, SVG charts, buttons, and polls every 1s.</div>
+          </div>
+          <div class="arrow-down">&updownarrow; HTTP / JSON (127.0.0.1:8080)</div>
+          <div class="layer" id="layer-api">
+            <div class="layer-head">
+              <span class="layer-title">2. ThreadingHTTPServer (app.py)</span>
+              <span class="layer-badge">Backend API</span>
+            </div>
+            <div class="layer-body" id="txt-api">Handles GET/POST routes concurrently without blocking UI polling.</div>
+          </div>
+          <div class="arrow-down">&updownarrow; subprocess.Popen + Reader Thread (JOB_LOCK)</div>
+          <div class="layer" id="layer-worker">
+            <div class="layer-head">
+              <span class="layer-title">3. Background CLI Runner</span>
+              <span class="layer-badge">Subprocess</span>
+            </div>
+            <div class="layer-body" id="txt-worker">Runs python -u slskd_downloader.py / music_csv.py / clean_metadata.py.</div>
+          </div>
+          <div class="arrow-down">&updownarrow; File I/O &amp; REST Calls</div>
+          <div class="layer" id="layer-data">
+            <div class="layer-head">
+              <span class="layer-title">4. Data &amp; External Services</span>
+              <span class="layer-badge">State</span>
+            </div>
+            <div class="layer-body" id="txt-data">extracted_songs.csv, not_found_songs.csv, Songs/, slskd (:5030).</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 id="detailTitle">Step Details</h2>
+        <p class="step-desc" id="detailDesc"></p>
+        <ul class="kv-list" id="detailBullets"></ul>
+        <pre class="code" id="detailCode"></pre>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>API Endpoint Inspector</h2>
+      <div class="sim-btns">
+        <button onclick="showEndpoint('stats')">GET /api/stats</button>
+        <button onclick="showEndpoint('tracks')">GET /api/tracks</button>
+        <button onclick="showEndpoint('run')">POST /api/run</button>
+        <button onclick="showEndpoint('status')">GET /api/status</button>
+        <button onclick="showEndpoint('stop')">POST /api/stop</button>
+      </div>
+      <pre class="code" id="endpointCode"></pre>
+    </div>
+  </div>
+
+  <script>
+    const STEPS = [
+      {
+        num: "Step 1",
+        name: "Initial Page Load",
+        lit: ["ui", "api", "data"],
+        ui: "Browser loads dashboard.html and calls refreshAll() -> fetchStats(), fetchTracks(), pollStatus().",
+        api: "DashboardHandler.do_GET() serves /api/stats and /api/tracks by reading extracted_songs.csv.",
+        worker: "No subprocess running yet (JOB_STATE['running'] = False).",
+        data: "Reads extracted_songs.csv (1,493 rows) + pings slskd at http://localhost:5030/api/v0/application.",
+        desc: "When you open http://127.0.0.1:8080, the browser fetches library counts and track rows in parallel, drawing the SVG donut chart, format bars, and Track Explorer table.",
+        bullets: [
+          "<code>GET /</code> serves <code>dashboard.html</code>",
+          "<code>GET /api/stats</code> aggregates <code>Status</code> &amp; <code>Format</code> counts",
+          "<code>GET /api/tracks?status=all&amp;limit=150</code> populates the table"
+        ],
+        code: "// dashboard.html startup\nrefreshAll();\nsetInterval(pollStatus, 1000);"
+      },
+      {
+        num: "Step 2",
+        name: "Clicking 'Start Soulseek'",
+        lit: ["ui", "api", "worker"],
+        ui: "runAction('slskd') reads Batch Limit, Download Dir, Dry Run, Allow Lossy, Retry Not Found and POSTs JSON.",
+        api: "do_POST('/api/run') -> start_job() acquires JOB_LOCK and builds a whitelisted argv list (no shell=True).",
+        worker: "Spawns: python -u slskd_downloader.py --download-dir Songs --limit 50",
+        data: "slskd_downloader.py loads extracted_songs.csv, indexes Songs/, and connects to slskd (:5030).",
+        desc: "The backend validates the action against build_command() and launches the Python script unbuffered (-u) so progress bars stream character-by-character immediately.",
+        bullets: [
+          "<code>JOB_LOCK</code> prevents two jobs from running at the same time (returns 409 if busy)",
+          "<code>-u</code> disables Python stdout buffering for real-time logs",
+          "<code>_stream_process_output()</code> runs in a daemon thread"
+        ],
+        code: "proc = subprocess.Popen(\n  cmd, cwd=str(BASE_DIR),\n  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,\n  text=True, bufsize=1\n)"
+      },
+      {
+        num: "Step 3",
+        name: "Parsing Progress & Logs",
+        lit: ["worker", "api"],
+        ui: "UI is waiting for the next 1-second pollStatus() tick.",
+        api: "_handle_output_line() matches PROGRESS_RE &amp; TRACK_RE and updates JOB_STATE['progress'] &amp; logs.",
+        worker: "CLI prints \\r[######--------------] 30% (15/50) Waiting for peers...",
+        data: "slskd searches Soulseek peers and queues matching FLACs into Songs/.",
+        desc: "Because CLI scripts use \\r (carriage return) for in-place progress bars, app.py reads stdout character-by-character, parses percentage/counts into JOB_STATE['progress'], and appends normal lines to a 250-line deque.",
+        bullets: [
+          "<code>PROGRESS_RE</code> extracts pct, current, total, and detail",
+          "<code>TRACK_RE</code> extracts Track X/Y and current Artist - Song",
+          "<code>deque(maxlen=250)</code> keeps memory bounded"
+        ],
+        code: "PROGRESS_RE = re.compile(r'\\[[#-]+\\]\\s*(\\d+)%\\s*\\((\\d+)/(\\d+)\\)\\s*(.*)')"
+      },
+      {
+        num: "Step 4",
+        name: "Live UI Animation",
+        lit: ["ui", "api"],
+        ui: "pollStatus() updates progress bar width, striped CSS animation, equalizer bars, and scrolls logBox.",
+        api: "GET /api/status returns a thread-safe snapshot of JOB_STATE + slskd online status.",
+        worker: "Continues running independently in the background.",
+        data: "slskd web UI (:5030) handles the actual peer-to-peer FLAC transfers.",
+        desc: "Every 1 second, the UI polls /api/status. While running is true, action buttons disable, Stop Job enables, and the animated striped bar + equalizer stay active.",
+        bullets: [
+          "<code>ThreadingHTTPServer</code> handles polling while the worker thread reads stdout",
+          "Auto-scrolls log output only if the user is already at the bottom",
+          "Displays green/red <code>slskd Online (5030)</code> pill"
+        ],
+        code: "bar.classList.toggle('running', running);\nbar.style.width = `${pct}%`;"
+      },
+      {
+        num: "Step 5",
+        name: "Stopping a Job Early",
+        lit: ["ui", "api", "worker"],
+        ui: "Clicking 'Stop Job' sends POST /api/stop.",
+        api: "stop_job() acquires JOB_LOCK and calls proc.terminate().",
+        worker: "Subprocess exits cleanly and _stream_process_output() marks running = False.",
+        data: "Any tracks already queued in slskd continue transferring in slskd.",
+        desc: "You can abort a long batch anytime from the UI without closing the web server.",
+        bullets: [
+          "<code>POST /api/stop</code> terminates only the child script, not <code>app.py</code>",
+          "Logs <code>[STOP] Termination signal sent by user.</code>"
+        ],
+        code: "proc.terminate()\nJOB_STATE['logs'].append('[STOP] Termination signal sent by user.')"
+      },
+      {
+        num: "Step 6",
+        name: "Completion & Auto-Refresh",
+        lit: ["worker", "data", "ui"],
+        ui: "pollStatus() detects wasRunning && !running and triggers refreshAll() automatically.",
+        api: "GET /api/stats and /api/tracks re-read the updated extracted_songs.csv.",
+        worker: "slskd_downloader.py finishes and calls sync_extracted_csv_statuses().",
+        data: "extracted_songs.csv now reflects Queued / Downloaded / Not Found statuses.",
+        desc: "As soon as the background process finishes, the dashboard refreshes the KPI cards, donut chart, and Track Explorer table automatically.",
+        bullets: [
+          "<code>sync_extracted_csv_statuses()</code> writes updated <code>Status</code> values",
+          "<code>refreshAll()</code> updates charts and table without reloading the page"
+        ],
+        code: "if (wasRunning && !running) {\n  refreshAll();\n}"
+      }
+    ];
+
+    const ENDPOINTS = {
+      stats: "// GET /api/stats\n// Reads extracted_songs.csv and returns:\n{\n  \"total\": 1493,\n  \"statusCounts\": {\n    \"Hi-Res\": 1069,\n    \"Downloaded\": 76,\n    \"Pending\": 128,\n    \"Not Found\": 220\n  },\n  \"formatCounts\": { \"FLAC\": 1066, \"MP3\": 420, \"WAV\": 3 }\n}",
+      tracks: "// GET /api/tracks?status=Pending&q=eminem&limit=150\n{\n  \"tracks\": [\n    {\n      \"row\": 131,\n      \"Artist\": \"Drake, Kanye West, Lil Wayne & Eminem\",\n      \"Song\": \"Forever\",\n      \"Format\": \"MP3\",\n      \"Status\": \"Pending\"\n    }\n  ]\n}",
+      run: "// POST /api/run\n// Request:\n{ \"action\": \"slskd\", \"limit\": 50, \"downloadDir\": \"Songs\", \"dryRun\": false }\n// Response (200 OK):\n{ \"ok\": true, \"message\": \"Soulseek Downloader (Primary)\" }",
+      status: "// GET /api/status\n{\n  \"slskd\": { \"online\": true, \"url\": \"http://localhost:5030\" },\n  \"job\": {\n    \"running\": true,\n    \"label\": \"Soulseek Downloader (Primary)\",\n    \"progress\": { \"current\": 4, \"total\": 50, \"pct\": 8, \"detail\": \"Waiting for peers...\" },\n    \"logs\": [\"[SLSKD] Searching: \\\"Dannic TV Noise Solid\\\"...\"]\n  }\n}",
+      stop: "// POST /api/stop\n// Terminates active subprocess via proc.terminate()\n{ \"ok\": true, \"message\": \"Stopping current job...\" }"
+    };
+
+    let currentStep = 0;
+    let autoTimer = null;
+
+    const stepper = document.getElementById("stepper");
+    STEPS.forEach((s, idx) => {
+      const btn = document.createElement("button");
+      btn.className = "step-pill";
+      btn.innerHTML = `<div class="step-num">${s.num}</div><div class="step-name">${s.name}</div>`;
+      btn.onclick = () => selectStep(idx);
+      stepper.appendChild(btn);
+    });
+
+    function selectStep(idx) {
+      currentStep = idx;
+      const s = STEPS[idx];
+      document.querySelectorAll(".step-pill").forEach((el, i) => el.classList.toggle("active", i === idx));
+
+      ["ui", "api", "worker", "data"].forEach(k => {
+        const el = document.getElementById(`layer-${k}`);
+        el.className = "layer" + (s.lit.includes(k) ? ` lit-${k}` : "");
+        document.getElementById(`txt-${k}`).textContent = s[k];
+      });
+
+      document.getElementById("detailTitle").textContent = `${s.num}: ${s.name}`;
+      document.getElementById("detailDesc").textContent = s.desc;
+      document.getElementById("detailCode").textContent = s.code;
+      const ul = document.getElementById("detailBullets");
+      ul.innerHTML = "";
+      s.bullets.forEach(b => {
+        const li = document.createElement("li");
+        li.innerHTML = b;
+        ul.appendChild(li);
+      });
+    }
+
+    function nextStep() { selectStep((currentStep + 1) % STEPS.length); }
+    function prevStep() { selectStep((currentStep - 1 + STEPS.length) % STEPS.length); }
+
+    function toggleAuto() {
+      const btn = document.getElementById("autoBtn");
+      if (autoTimer) {
+        clearInterval(autoTimer);
+        autoTimer = null;
+        btn.textContent = "Auto-Play";
+      } else {
+        btn.textContent = "Pause";
+        autoTimer = setInterval(nextStep, 2600);
+      }
+    }
+
+    function showEndpoint(key) {
+      document.getElementById("endpointCode").textContent = ENDPOINTS[key];
+    }
+
+    selectStep(0);
+    showEndpoint("run");
+  </script>
+</body>
+</html>

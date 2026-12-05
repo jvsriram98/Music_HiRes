@@ -4,30 +4,14 @@ import re
 from pathlib import Path
 import mutagen
 
-AUDIO_EXTENSIONS = {'.mp3', '.flac', '.m4a', '.wav', '.ogg', '.alac', '.aiff', '.dsf', '.dff'}
-LOSSLESS_FORMATS = {'FLAC', 'WAV', 'ALAC', 'AIFF', 'DSF', 'DFF'}
-
-
-def clean_string(text):
-    if not text:
-        return ''
-    # Remove special characters that break file paths
-    text = re.sub(r'[\\/*?:"<>|]', '', str(text))
-    return text.strip()
-
-
-def parse_numeric(value):
-    match = re.search(r'\d+', str(value or ''))
-    return int(match.group()) if match else 0
-
-
-def quality_rank(row):
-    """Return a comparable tuple so lossless / higher sample rate / higher bitrate wins."""
-    fmt = str(row.get('Format', '')).strip().upper()
-    is_lossless = 1 if fmt in LOSSLESS_FORMATS else 0
-    sample_rate = parse_numeric(row.get('Sample Rate', 0))
-    bitrate = parse_numeric(row.get('Bitrate', 0))
-    return (is_lossless, sample_rate, bitrate)
+from music_utils import (
+    AUDIO_EXTENSIONS,
+    CSV_FIELDNAMES,
+    clean_filename as clean_string,
+    is_hires_format,
+    quality_rank,
+    render_progress,
+)
 
 
 def normalize_key(artist, song):
@@ -61,6 +45,7 @@ def read_existing_csv(csv_path):
                 'Format': str(row.get('Format', '')).strip().upper(),
                 'Bitrate': str(row.get('Bitrate', '0 kbps')).strip(),
                 'Sample Rate': str(row.get('Sample Rate', '0 Hz')).strip(),
+                'Status': str(row.get('Status') or ('Hi-Res' if is_hires_format(row.get('Format', '')) else 'Pending')).strip(),
             }
             if key not in records or quality_rank(entry) > quality_rank(records[key]):
                 records[key] = entry
@@ -73,64 +58,79 @@ def extract_metadata(directory_paths, output_csv, merge=False):
     scanned_files = 0
     upgraded = 0
 
+    audio_files = []
+    spinner = '|/-\\'
     for directory_path in directory_paths:
         root = Path(directory_path)
         if not root.exists():
             print(f'Warning: Directory not found, skipping: {root}')
             continue
 
-        print(f'Scanning recursively: {root}')
-        for file_path in root.rglob('*'):
-            if not file_path.is_file() or file_path.suffix.lower() not in AUDIO_EXTENSIONS:
+        print(f'Discovering audio files in: {root}')
+        for idx, file_path in enumerate(root.rglob('*'), 1):
+            if file_path.is_file() and file_path.suffix.lower() in AUDIO_EXTENSIONS:
+                audio_files.append(file_path)
+            if idx % 100 == 0:
+                spin = spinner[(idx // 100) % len(spinner)]
+                print(f'\r{spin} Found {len(audio_files)} audio files...', end='', flush=True)
+
+    total_files = len(audio_files)
+    if total_files:
+        print(f'\rFound {total_files} audio files. Reading metadata...'.ljust(60))
+
+    for idx, file_path in enumerate(audio_files, 1):
+        render_progress(idx, total_files, detail=file_path.name)
+        scanned_files += 1
+        try:
+            audio = mutagen.File(file_path, easy=True)
+            if audio is None:
                 continue
 
-            scanned_files += 1
-            try:
-                audio = mutagen.File(file_path, easy=True)
-                if audio is None:
-                    continue
+            bitrate = (
+                int(audio.info.bitrate / 1000)
+                if hasattr(audio, 'info') and hasattr(audio.info, 'bitrate') and audio.info.bitrate
+                else 0
+            )
+            sample_rate = (
+                audio.info.sample_rate
+                if hasattr(audio, 'info') and hasattr(audio.info, 'sample_rate') and audio.info.sample_rate
+                else 0
+            )
+            file_format = file_path.suffix.lower().replace('.', '').upper()
 
-                bitrate = (
-                    int(audio.info.bitrate / 1000)
-                    if hasattr(audio, 'info') and hasattr(audio.info, 'bitrate') and audio.info.bitrate
-                    else 0
-                )
-                sample_rate = (
-                    audio.info.sample_rate
-                    if hasattr(audio, 'info') and hasattr(audio.info, 'sample_rate') and audio.info.sample_rate
-                    else 0
-                )
-                file_format = file_path.suffix.lower().replace('.', '').upper()
+            artist = clean_string(audio.get('artist', ['Unknown Artist'])[0]) or 'Unknown Artist'
+            title = clean_string(audio.get('title', [file_path.stem])[0]) or clean_string(file_path.stem)
+            album = clean_string(audio.get('album', ['Unknown Album'])[0]) or 'Unknown Album'
 
-                artist = clean_string(audio.get('artist', ['Unknown Artist'])[0]) or 'Unknown Artist'
-                title = clean_string(audio.get('title', [file_path.stem])[0]) or clean_string(file_path.stem)
-                album = clean_string(audio.get('album', ['Unknown Album'])[0]) or 'Unknown Album'
+            if not title:
+                continue
 
-                if not title:
-                    continue
+            entry = {
+                'Artist': artist,
+                'Song': title,
+                'Album': album,
+                'Format': file_format,
+                'Bitrate': f'{bitrate} kbps',
+                'Sample Rate': f'{sample_rate} Hz',
+                'Status': 'Hi-Res' if is_hires_format(file_format) else 'Pending',
+            }
 
-                entry = {
-                    'Artist': artist,
-                    'Song': title,
-                    'Album': album,
-                    'Format': file_format,
-                    'Bitrate': f'{bitrate} kbps',
-                    'Sample Rate': f'{sample_rate} Hz',
-                }
+            key = normalize_key(artist, title)
+            if key not in records:
+                records[key] = entry
+            elif quality_rank(entry) > quality_rank(records[key]):
+                records[key] = entry
+                upgraded += 1
 
-                key = normalize_key(artist, title)
-                if key not in records:
-                    records[key] = entry
-                elif quality_rank(entry) > quality_rank(records[key]):
-                    records[key] = entry
-                    upgraded += 1
+        except Exception as e:
+            print(f'\nSkipping {file_path.name} due to error: {e}')
 
-            except Exception as e:
-                print(f'Skipping {file_path.name} due to error: {e}')
+    if total_files:
+        print()
 
     rows = list(records.values())
     with open(output_csv, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=['Artist', 'Song', 'Album', 'Format', 'Bitrate', 'Sample Rate'])
+        writer = csv.DictWriter(f, fieldnames=CSV_FIELDNAMES, extrasaction='ignore')
         writer.writeheader()
         writer.writerows(rows)
 

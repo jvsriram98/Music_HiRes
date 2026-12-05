@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Music_HiRes — Control Center</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --surface: #161b22;
+      --surface-2: #1f2630;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #58a6ff;
+      --green: #3fb950;
+      --yellow: #d29922;
+      --red: #f85149;
+      --purple: #bc8cff;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      padding: 16px 28px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 { font-size: 19px; font-weight: 600; display: flex; align-items: center; gap: 10px; }
+    .header-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 500;
+      border: 1px solid var(--border); background: var(--surface-2);
+      text-decoration: none; color: var(--text);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .dot.online { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.offline { background: var(--red); }
+
+    .container { max-width: 1320px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 20px; }
+
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+    .kpi-value { font-size: 30px; font-weight: 700; margin-top: 6px; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 920px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .card h2 { font-size: 15px; font-weight: 600; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; }
+
+    .chart-wrap { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; }
+    .legend { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 160px; }
+    .legend-item { display: flex; justify-content: space-between; font-size: 13px; align-items: center; }
+    .legend-left { display: flex; align-items: center; gap: 8px; }
+    .swatch { width: 10px; height: 10px; border-radius: 3px; }
+
+    .bar-row { display: grid; grid-template-columns: 70px 1fr 56px; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 13px; }
+    .bar-track { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--purple)); transition: width 0.5s ease; }
+
+    .controls-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 14px; }
+    label.field { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
+    input[type="number"], input[type="text"] {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 10px; font-size: 13px;
+    }
+    input[type="number"] { width: 84px; }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    button {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer;
+      transition: 0.15s; display: inline-flex; align-items: center; gap: 7px;
+    }
+    button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.btn-primary { background: rgba(63, 185, 80, 0.16); border-color: rgba(63, 185, 80, 0.5); color: var(--green); }
+    button.btn-primary:hover:not(:disabled) { background: rgba(63, 185, 80, 0.25); color: #7ee787; border-color: var(--green); }
+    button.btn-danger { background: rgba(248, 81, 73, 0.14); border-color: rgba(248, 81, 73, 0.5); color: var(--red); }
+
+    .progress-box { margin-top: 16px; padding: 14px; border-radius: 10px; background: #0b0f14; border: 1px solid var(--border); }
+    .progress-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; margin-bottom: 8px; gap: 10px; }
+    .eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px; }
+    .eq span { width: 3px; background: var(--green); border-radius: 2px; animation: eq 0.8s ease-in-out infinite alternate; }
+    .eq span:nth-child(2) { animation-delay: 0.2s; }
+    .eq span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes eq { from { height: 4px; } to { height: 14px; } }
+
+    .progress-bar-outer {
+      width: 100%; height: 12px; background: var(--surface-2); border-radius: 999px; overflow: hidden;
+    }
+    .progress-bar-inner {
+      height: 100%; width: 0%; border-radius: 999px;
+      background: linear-gradient(90deg, var(--green), var(--accent));
+      transition: width 0.35s ease;
+    }
+    .progress-bar-inner.running {
+      background-size: 28px 28px;
+      background-image: linear-gradient(
+        45deg,
+        rgba(255,255,255,0.18) 25%, transparent 25%,
+        transparent 50%, rgba(255,255,255,0.18) 50%,
+        rgba(255,255,255,0.18) 75%, transparent 75%, transparent
+      );
+      background-color: var(--green);
+      animation: stripes 0.9s linear infinite;
+    }
+    @keyframes stripes { from { background-position: 0 0; } to { background-position: 28px 0; } }
+
+    pre.log-box {
+      margin-top: 12px;
+      background: #090d12;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      height: 210px;
+      overflow-y: auto;
+      font-size: 12px;
+      color: #c9d1d9;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .table-tools { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill-btn { padding: 5px 10px; font-size: 12px; border-radius: 999px; }
+    .pill-btn.active { background: rgba(88, 166, 255, 0.16); border-color: var(--accent); color: var(--accent); }
+
+    .table-wrap { max-height: 360px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); }
+    th { background: var(--surface-2); position: sticky; top: 0; font-size: 11.5px; text-transform: uppercase; color: var(--muted); }
+    tr:hover td { background: rgba(88, 166, 255, 0.05); }
+    .tag {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    }
+    .tag-hires { background: rgba(188, 140, 255, 0.16); color: var(--purple); }
+    .tag-downloaded { background: rgba(63, 185, 80, 0.16); color: var(--green); }
+    .tag-queued { background: rgba(88, 166, 255, 0.16); color: var(--accent); }
+    .tag-pending { background: rgba(210, 153, 34, 0.16); color: var(--yellow); }
+    .tag-notfound { background: rgba(248, 81, 73, 0.16); color: var(--red); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Music_HiRes Control Center</h1>
+    <div class="header-right">
+      <a class="status-pill" id="slskdPill" href="http://localhost:5030" target="_blank" rel="noopener">
+        <span class="dot" id="slskdDot"></span>
+        <span id="slskdText">Checking slskd...</span>
+      </a>
+      <a class="status-pill" href="/walkthrough">How It Works</a>
+      <button onclick="refreshAll()">Refresh</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div class="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Total Library</div>
+        <div class="kpi-value" id="kpiTotal">—</div>
+        <div class="kpi-sub">Tracks in extracted_songs.csv</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Lossless Ready</div>
+        <div class="kpi-value" style="color:var(--green)" id="kpiReady">—</div>
+        <div class="kpi-sub" id="kpiReadySub">Hi-Res + Downloaded</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Pending Upgrade</div>
+        <div class="kpi-value" style="color:var(--yellow)" id="kpiPending">—</div>
+        <div class="kpi-sub">Remaining to search</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Not Found</div>
+        <div class="kpi-value" style="color:var(--red)" id="kpiNotFound">—</div>
+        <div class="kpi-sub">In not_found_songs.csv</div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>Library Status Breakdown</h2>
+        <div class="chart-wrap">
+          <svg width="160" height="160" viewBox="0 0 160 160" id="donutSvg"></svg>
+          <div class="legend" id="donutLegend"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Audio Formats</h2>
+        <div id="formatBars"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Pipeline Runner</h2>
+      <div class="controls-row">
+        <label class="field">Batch Limit <input type="number" id="limitInput" value="50" min="0" /></label>
+        <label class="field">Download Dir <input type="text" id="dirInput" value="Songs" /></label>
+        <label class="field"><input type="checkbox" id="dryRunChk" /> Dry Run</label>
+        <label class="field"><input type="checkbox" id="allowLossyChk" /> Allow Lossy</label>
+        <label class="field"><input type="checkbox" id="retryNotFoundChk" /> Retry Not Found</label>
+      </div>
+      <div class="btn-row">
+        <button class="btn-primary" id="btnSlskd" onclick="runAction('slskd')">Start Soulseek Download</button>
+        <button id="btnSync" onclick="runAction('sync_status')">Sync CSV Status</button>
+        <button id="btnScan" onclick="runAction('music_csv')">Scan &amp; Merge Library</button>
+        <button id="btnClean" onclick="runAction('clean_metadata')">Clean Metadata</button>
+        <button id="btnHybrid" onclick="runAction('hybrid')">Telegram Fallback</button>
+        <button class="btn-danger" id="btnStop" onclick="stopAction()" disabled>Stop Job</button>
+      </div>
+
+      <div class="progress-box">
+        <div class="progress-head">
+          <span id="jobLabel">Idle — select an action above to run.</span>
+          <span id="jobPct">0%</span>
+        </div>
+        <div class="progress-bar-outer">
+          <div class="progress-bar-inner" id="jobBar"></div>
+        </div>
+        <pre class="log-box" id="logBox">Ready.</pre>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Track Explorer</h2>
+      <div class="table-tools">
+        <div class="pills" id="statusPills">
+          <button class="pill-btn active" data-status="all">All</button>
+          <button class="pill-btn" data-status="Pending">Pending</button>
+          <button class="pill-btn" data-status="Downloaded">Downloaded</button>
+          <button class="pill-btn" data-status="Queued">Queued</button>
+          <button class="pill-btn" data-status="Hi-Res">Hi-Res</button>
+          <button class="pill-btn" data-status="Not Found">Not Found</button>
+        </div>
+        <input type="text" id="searchInput" placeholder="Search artist, song, or album..." style="min-width:250px;" />
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Artist</th>
+              <th>Song</th>
+              <th>Album</th>
+              <th>Format</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="tracksBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STATUS_COLORS = {
+      "Hi-Res": "#bc8cff",
+      "Downloaded": "#3fb950",
+      "Queued": "#58a6ff",
+      "Pending": "#d29922",
+      "Not Found": "#f85149"
+    };
+
+    let activeStatusFilter = "all";
+    let wasRunning = false;
+
+    async function fetchStats() {
+      const res = await fetch("/api/stats");
+      const data = await res.json();
+      const sc = data.statusCounts || {};
+      const hiRes = sc["Hi-Res"] || 0;
+      const downloaded = sc["Downloaded"] || 0;
+      const pending = sc["Pending"] || 0;
+      const notFound = sc["Not Found"] || 0;
+
+      document.getElementById("kpiTotal").textContent = data.total.toLocaleString();
+      document.getElementById("kpiReady").textContent = (hiRes + downloaded).toLocaleString();
+      document.getElementById("kpiReadySub").textContent = `${hiRes} Hi-Res + ${downloaded} Downloaded`;
+      document.getElementById("kpiPending").textContent = pending.toLocaleString();
+      document.getElementById("kpiNotFound").textContent = notFound.toLocaleString();
+
+      renderDonut(sc, data.total);
+      renderFormatBars(data.formatCounts || {}, data.total);
+    }
+
+    function renderDonut(counts, total) {
+      const svg = document.getElementById("donutSvg");
+      const legend = document.getElementById("donutLegend");
+      svg.innerHTML = "";
+      legend.innerHTML = "";
+      const entries = Object.entries(counts).filter(([, v]) => v > 0);
+      if (!total || !entries.length) return;
+
+      const r = 58, cx = 80, cy = 80, circ = 2 * Math.PI * r;
+      let offset = 0;
+
+      entries.forEach(([label, val]) => {
+        const frac = val / total;
+        const dash = frac * circ;
+        const color = STATUS_COLORS[label] || "#8b949e";
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", cx);
+        circle.setAttribute("cy", cy);
+        circle.setAttribute("r", r);
+        circle.setAttribute("fill", "none");
+        circle.setAttribute("stroke", color);
+        circle.setAttribute("stroke-width", "20");
+        circle.setAttribute("stroke-dasharray", `${dash} ${circ - dash}`);
+        circle.setAttribute("stroke-dashoffset", String(-offset));
+        circle.setAttribute("transform", `rotate(-90 ${cx} ${cy})`);
+        svg.appendChild(circle);
+        offset += dash;
+
+        const item = document.createElement("div");
+        item.className = "legend-item";
+        item.innerHTML = `
+          <span class="legend-left"><i class="swatch" style="background:${color}"></i>${label}</span>
+          <span>${val.toLocaleString()} (${Math.round(frac * 100)}%)</span>
+        `;
+        legend.appendChild(item);
+      });
+
+      const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      txt.setAttribute("x", cx);
+      txt.setAttribute("y", cy + 5);
+      txt.setAttribute("text-anchor", "middle");
+      txt.setAttribute("fill", "#e6edf3");
+      txt.setAttribute("font-size", "16");
+      txt.setAttribute("font-weight", "700");
+      txt.textContent = `${Math.round((((counts["Hi-Res"] || 0) + (counts["Downloaded"] || 0)) / total) * 100)}%`;
+      svg.appendChild(txt);
+    }
+
+    function renderFormatBars(formats, total) {
+      const wrap = document.getElementById("formatBars");
+      wrap.innerHTML = "";
+      Object.entries(formats).forEach(([fmt, count]) => {
+        const pct = total ? Math.round((count / total) * 100) : 0;
+        const row = document.createElement("div");
+        row.className = "bar-row";
+        row.innerHTML = `
+          <span>${fmt}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+          <span style="text-align:right;color:var(--muted)">${count}</span>
+        `;
+        wrap.appendChild(row);
+      });
+    }
+
+    async function fetchTracks() {
+      const q = encodeURIComponent(document.getElementById("searchInput").value || "");
+      const s = encodeURIComponent(activeStatusFilter);
+      const res = await fetch(`/api/tracks?status=${s}&q=${q}&limit=150`);
+      const data = await res.json();
+      const body = document.getElementById("tracksBody");
+      body.innerHTML = "";
+      (data.tracks || []).forEach(t => {
+        const cls = t.Status === "Hi-Res" ? "tag-hires"
+          : t.Status === "Downloaded" ? "tag-downloaded"
+          : t.Status === "Queued" ? "tag-queued"
+          : t.Status === "Not Found" ? "tag-notfound"
+          : "tag-pending";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td style="color:var(--muted)">${t.row}</td>
+          <td>${escapeHtml(t.Artist)}</td>
+          <td>${escapeHtml(t.Song)}</td>
+          <td style="color:var(--muted)">${escapeHtml(t.Album)}</td>
+          <td>${escapeHtml(t.Format)}</td>
+          <td><span class="tag ${cls}">${escapeHtml(t.Status)}</span></td>
+        `;
+        body.appendChild(tr);
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      })[c]);
+    }
+
+    async function pollStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        const slskd = data.slskd || {};
+        const dot = document.getElementById("slskdDot");
+        const txt = document.getElementById("slskdText");
+        dot.className = `dot ${slskd.online ? "online" : "offline"}`;
+        txt.textContent = slskd.online ? "slskd Online (5030)" : "slskd Offline";
+        if (slskd.url) document.getElementById("slskdPill").href = slskd.url;
+
+        const job = data.job || {};
+        const running = Boolean(job.running);
+        ["btnSlskd", "btnSync", "btnScan", "btnClean", "btnHybrid"].forEach(id => {
+          document.getElementById(id).disabled = running;
+        });
+        document.getElementById("btnStop").disabled = !running;
+
+        const bar = document.getElementById("jobBar");
+        bar.classList.toggle("running", running);
+        const pct = job.progress ? job.progress.pct : 0;
+        bar.style.width = `${running ? Math.max(pct, 5) : (job.exit_code === 0 ? 100 : pct)}%`;
+        document.getElementById("jobPct").textContent = `${pct}%`;
+
+        const labelEl = document.getElementById("jobLabel");
+        if (running) {
+          labelEl.innerHTML = `<span class="eq"><span></span><span></span><span></span></span> &nbsp;${escapeHtml(job.label)} — ${escapeHtml(job.progress?.detail || "Running...")}`;
+        } else if (job.label) {
+          labelEl.textContent = `${job.label} (Exited with code ${job.exit_code})`;
+        }
+
+        if (job.logs && job.logs.length) {
+          const logBox = document.getElementById("logBox");
+          const atBottom = logBox.scrollTop + logBox.clientHeight >= logBox.scrollHeight - 20;
+          logBox.textContent = job.logs.join("\n");
+          if (atBottom) logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        if (wasRunning && !running) {
+          refreshAll();
+        }
+        wasRunning = running;
+      } catch (e) {}
+    }
+
+    async function runAction(action) {
+      const payload = {
+        action,
+        limit: Number(document.getElementById("limitInput").value || 0),
+        downloadDir: document.getElementById("dirInput").value || "Songs",
+        dryRun: document.getElementById("dryRunChk").checked,
+        allowLossy: document.getElementById("allowLossyChk").checked,
+        retryNotFound: document.getElementById("retryNotFoundChk").checked,
+      };
+      const res = await fetch("/api/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        alert(err.message || err.error || "Failed to start job");
+      }
+      pollStatus();
+    }
+
+    async function stopAction() {
+      await fetch("/api/stop", { method: "POST" });
+      pollStatus();
+    }
+
+    document.querySelectorAll("#statusPills .pill-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#statusPills .pill-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeStatusFilter = btn.dataset.status;
+        fetchTracks();
+      });
+    });
+
+    let searchTimer = null;
+    document.getElementById("searchInput").addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(fetchTracks, 180);
+    });
+
+    function refreshAll() {
+      fetchStats();
+      fetchTracks();
+      pollStatus();
+    }
+
+    refreshAll();
+    setInterval(pollStatus, 1000);
+  </script>
+</body>
+</html>

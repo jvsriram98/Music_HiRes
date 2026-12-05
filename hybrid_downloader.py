@@ -12,20 +12,18 @@ from telethon import TelegramClient
 from telethon.errors import FloodWaitError
 from telethon.tl.types import DocumentAttributeAudio, DocumentAttributeFilename
 
+from music_utils import (
+    clean_filename,
+    clean_search_term,
+    find_existing_lossless,
+    is_hires_format,
+    load_dotenv,
+    load_not_found_rows,
+    normalize as normalize_for_match,
+    save_not_found_rows,
+)
+
 # --- CONFIGURATION ---
-def load_dotenv(env_path='.env'):
-    """Load key=value pairs from a local .env file into os.environ if present."""
-    path = Path(env_path)
-    if not path.exists():
-        return
-    for raw_line in path.read_text(encoding='utf-8').splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith('#') or '=' not in line:
-            continue
-        key, value = line.split('=', 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
-
-
 load_dotenv()
 API_ID = int(os.environ.get('TELEGRAM_API_ID') or 12345678)        # Set in .env or env var
 API_HASH = os.environ.get('TELEGRAM_API_HASH') or 'your_api_hash'  # Set in .env or env var
@@ -34,61 +32,11 @@ DEFAULT_INLINE_BOT = '@DeezLoadApp'                                # Inline sear
 DEFAULT_DOWNLOAD_DIR = r'D:\Music\Download_music'
 DEFAULT_CSV_FILE = 'extracted_songs.csv'
 
-# Formats considered already Hi-Res / lossless (skipped during upgrade runs)
-HIRES_FORMATS = {'FLAC', 'WAV', 'ALAC', 'AIFF', 'DSD', 'DSF', 'DFF'}
-LOSSLESS_EXTENSIONS = {'.flac', '.wav', '.alac', '.aiff', '.dsf', '.dff'}
-
 logging.basicConfig(
     filename='download_log.txt',
     level=logging.INFO,
     format='%(asctime)s [%(levelname)s] %(message)s',
 )
-
-
-def clean_filename(text):
-    if not text:
-        return ''
-    return re.sub(r'[\\/*?:"<>|]', '', str(text)).strip()
-
-
-def clean_search_term(text):
-    """Strip common website tags, track numbers, and noisy suffixes before searching."""
-    if not text:
-        return ''
-    cleaned = str(text)
-    cleaned = re.sub(r'https?://\S+|www\.\S+', '', cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r'\[[^\]]*\]', '', cleaned)
-    cleaned = re.sub(r'\((?:feat\.?|ft\.?|original mix|remix|radio edit|explicit|clean)[^)]*\)', '', cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r'\b\S+\.(com|pk|org|net|in|co)\b', '', cleaned, flags=re.IGNORECASE)
-    cleaned = re.sub(r'^\d{1,3}\s*[-._]\s*', '', cleaned)
-    cleaned = re.sub(r'\s+', ' ', cleaned)
-    return cleaned.strip(' -_')
-
-
-def normalize_for_match(text):
-    return re.sub(r'[^a-z0-9]+', '', str(text).lower())
-
-
-def is_hires_format(fmt):
-    return str(fmt).strip().upper() in HIRES_FORMATS
-
-
-def find_existing_lossless(download_dir, artist, song):
-    """Check if a lossless file for this artist/song already exists in download_dir."""
-    norm_song = normalize_for_match(clean_search_term(song)) or normalize_for_match(song)
-    norm_artist = normalize_for_match(clean_search_term(artist))
-    if norm_artist.isdigit():
-        norm_artist = ''
-    if not norm_song or not Path(download_dir).exists():
-        return None
-
-    for path in Path(download_dir).rglob('*'):
-        if not path.is_file() or path.suffix.lower() not in LOSSLESS_EXTENSIONS:
-            continue
-        norm_name = normalize_for_match(path.stem)
-        if norm_song in norm_name and (not norm_artist or norm_artist in norm_name or norm_name.startswith(norm_song)):
-            return path
-    return None
 
 
 def get_document_info(msg):
@@ -383,40 +331,6 @@ def scrape_naasongs(fallback_url, target_song, download_dir):
     except Exception as e:
         print(f'[FALLBACK] Error during scraping: {e}')
         return False
-
-
-def load_not_found_rows(not_found_path):
-    """Load existing rows from not_found_songs.csv keyed by normalized (Artist, Song)."""
-    existing = {}
-    path = Path(not_found_path)
-    if not path.exists():
-        return existing
-    with open(path, 'r', encoding='utf-8') as f:
-        for row in csv.DictReader(f):
-            artist = (row.get('Artist') or '').strip()
-            song = (row.get('Song') or '').strip()
-            key = (normalize_for_match(artist), normalize_for_match(song))
-            if key[1]:
-                existing[key] = {
-                    'Artist': artist,
-                    'Song': song,
-                    'Album': (row.get('Album') or '').strip(),
-                    'Format': (row.get('Format') or '').strip(),
-                }
-    return existing
-
-
-def save_not_found_rows(not_found_path, existing_rows, new_rows):
-    """Merge and save not-found tracks without overwriting prior entries."""
-    merged = dict(existing_rows)
-    for row in new_rows:
-        key = (normalize_for_match(row.get('Artist', '')), normalize_for_match(row.get('Song', '')))
-        if key[1]:
-            merged[key] = row
-    with open(not_found_path, 'w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=['Artist', 'Song', 'Album', 'Format'])
-        writer.writeheader()
-        writer.writerows(merged.values())
 
 
 def load_upgrade_candidates(csv_path, download_dir, not_found_keys=None):
