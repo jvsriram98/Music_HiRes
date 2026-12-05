@@ -16,7 +16,7 @@ Songs/
 *.ogg
 *.alac
 *.aiff
-
+.vscode/
 # Telethon session files & logs
 *.session
 *.session-journal
