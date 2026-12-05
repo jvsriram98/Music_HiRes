@@ -4,3 +4,5 @@ yt-dlp
 requests
 beautifulsoup4
 telethon
+fastapi
+uvicorn[standard]

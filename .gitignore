@@ -28,3 +28,9 @@ slskd_download_log.txt
 
 # Environment variables
 .env
+
+# Local-only planning, handoff & rules docs
+DECISIONS.md
+TASKS.md
+HANDOFF.md
+RULES.md
